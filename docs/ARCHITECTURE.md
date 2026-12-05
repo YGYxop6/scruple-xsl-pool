@@ -40,7 +40,8 @@ blocks to the node.
 - `shares`: address, timestamp, height, work, hash, block flag
 - `miners`: address, first/last seen, counters
 - `blocks`: found height/hash/finder/credited
-- `balances`: pending grains per address
+- `balances`: aggregate pending grains per address
+- `credits`: per-block-credit rows with `block_height` and `mature_height`
 - `payouts`: successful sends
 - PPLNS: last 6 hours of work; block reward 1 XSL; 1% fee; 99% credited to
   the PPLNS window
@@ -48,12 +49,14 @@ blocks to the node.
 
 ## Payouts
 
-A thread runs every hour. It reads the pool wallet's spendable balance via the
-Scruple CLI, sends each address above 0.01 XSL, minus the fee reserve, and
-records the transaction. Coinbase outputs need 24 blocks (~2 hours) to mature.
-If the balance is immature, the check is a no-op and the next hourly check
-retries. `next_payout_ts` is the next check; `payout_eta_ts` is a diagnostic
-estimate after maturity.
+A thread runs every hour. The next check is persisted in `meta`, so a restart
+keeps the countdown and does not trigger an immediate payout. At the check it
+reads only `credits` whose `mature_height` (block height + 24) has been reached,
+groups them by address, sends one multi-recipient transaction for all addresses
+at or above 0.01 XSL, marks exactly those credit rows paid, subtracts their
+amounts from `balances`, and records one `payouts` row per address. New immature
+credits do not block older matured credits. `next_payout_ts` is the next check;
+`payout_eta_ts` is diagnostic.
 
 ## Hashrate history
 

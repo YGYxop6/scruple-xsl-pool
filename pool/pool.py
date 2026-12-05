@@ -108,6 +108,16 @@ def init_db():
                 address TEXT PRIMARY KEY,
                 grains INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS credits(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                address TEXT NOT NULL,
+                grains INTEGER NOT NULL,
+                block_height INTEGER NOT NULL,
+                mature_height INTEGER NOT NULL,
+                ts INTEGER NOT NULL,
+                paid INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_credits_mature ON credits(paid, mature_height);
             CREATE TABLE IF NOT EXISTS payouts(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 address TEXT NOT NULL,
@@ -314,6 +324,11 @@ def credit_block(height, block_hash, finder):
                         "ON CONFLICT(address) DO UPDATE SET grains=grains+excluded.grains",
                         (r["address"], credit),
                     )
+                    c.execute(
+                        "INSERT INTO credits(address, grains, block_height, mature_height, ts, paid) "
+                        "VALUES(?,?,?,?,?,0)",
+                        (r["address"], credit, int(height), int(height) + 24, now),
+                    )
                     credited += credit
         c.execute(
             "INSERT INTO blocks(height, hash, finder, ts, reward, credited) VALUES(?,?,?,?,?,?)",
@@ -321,6 +336,30 @@ def credit_block(height, block_hash, finder):
         )
     log.info("block %s credited %s grains to %s miners (finder %s)", height, credited, len(rows) if total > 0 else 0, finder)
     return True
+
+
+def migrate_credits():
+    """One-time migration for databases created before per-credit maturity.
+
+    Balances from before the credits table are conservatively assigned to the
+    latest credited block, so they cannot be paid before that block matures.
+    """
+    now = int(time.time())
+    with DB_LOCK, db() as c:
+        if c.execute("SELECT COUNT(*) AS n FROM credits").fetchone()["n"] > 0:
+            return
+        last = c.execute("SELECT MAX(height) AS h FROM blocks WHERE credited>0").fetchone()["h"]
+        if last is None:
+            return
+        rows = c.execute("SELECT address, grains FROM balances WHERE grains>0").fetchall()
+        for r in rows:
+            c.execute(
+                "INSERT INTO credits(address, grains, block_height, mature_height, ts, paid) "
+                "VALUES(?,?,?,?,?,0)",
+                (r["address"], int(r["grains"]), int(last), int(last) + 24, now),
+            )
+    if rows:
+        log.info("migrated %s balances to credits (mature_height=%s)", len(rows), int(last) + 24)
 
 
 def handle_get_template(params, ip=None):
@@ -341,8 +380,8 @@ def handle_get_template(params, ip=None):
 def handle_submit_block(params, ip=None):
     block_hex = params.get("block_hex")
     miner_addr = params.get("address")
-    if not isinstance(miner_addr, str) or not miner_addr:
-        miner_addr = "unknown"
+    if not isinstance(miner_addr, str) or not valid_addr(miner_addr):
+        raise RuntimeError("missing or invalid address")
     if not isinstance(block_hex, str) or len(block_hex) < 170:
         raise RuntimeError("missing or short block_hex")
     if len(block_hex) > 2_200_000:
@@ -404,15 +443,45 @@ def spendable_grains():
 
 def payout_once():
     now = int(time.time())
-    with DB_LOCK, db() as c:
-        rows = c.execute(
-            "SELECT address, grains FROM balances WHERE grains>=? ORDER BY grains DESC",
-            (MIN_PAYOUT_GRAINS,),
-        ).fetchall()
-    if not rows:
-        log.info("payout: nothing above threshold")
+    net = network_stats()
+    height = net.get("height")
+    if not height:
+        log.warning("payout: no network height; skipping")
         return
-    total = sum(r["grains"] for r in rows)
+    with DB_LOCK, db() as c:
+        credit_rows = c.execute(
+            "SELECT id, address, grains FROM credits "
+            "WHERE paid=0 AND mature_height<=? AND grains>0 ORDER BY id",
+            (int(height),),
+        ).fetchall()
+        balances = {
+            r["address"]: int(r["grains"])
+            for r in c.execute("SELECT address, grains FROM balances").fetchall()
+        }
+    groups = {}
+    for r in credit_rows:
+        addr = r["address"]
+        if not valid_addr(addr):
+            log.warning("payout: invalid credit address %r id=%s; skipping", addr, r["id"])
+            continue
+        g = groups.setdefault(addr, {"grains": 0, "ids": []})
+        g["grains"] += int(r["grains"])
+        g["ids"].append(int(r["id"]))
+    selected = []
+    for addr, g in groups.items():
+        if g["grains"] < MIN_PAYOUT_GRAINS:
+            continue
+        if balances.get(addr, 0) < g["grains"]:
+            log.error(
+                "payout: balance mismatch for %s (credits %s > balance %s); aborting",
+                addr, g["grains"], balances.get(addr, 0),
+            )
+            return
+        selected.append({"address": addr, "grains": g["grains"], "ids": g["ids"]})
+    if not selected:
+        log.info("payout: nothing mature above threshold (height=%s)", height)
+        return
+    total = sum(r["grains"] for r in selected)
     try:
         spendable = spendable_grains()
     except Exception as e:
@@ -424,12 +493,12 @@ def payout_once():
     cmd = [BIN, "send", "--network", "mainnet", "--data-dir", DATA_DIR,
            "--rpc", "127.0.0.1:18332", "--wallet", WALLET,
            "--fee-rate", "1", "--fast-fluff"]
-    for r in rows:
+    for r in selected:
         cmd += ["--to", f"{r['address']}={r['grains']/1e8:.8f}"]
     pw = open(WALLET_PASS_FILE).read().strip()
     env = os.environ.copy()
     env["SCRUPLE_PASSPHRASE"] = pw
-    log.info("payout: sending %s grains to %s miners (spendable %s)", total, len(rows), spendable)
+    log.info("payout: sending %s grains to %s miners (height=%s, spendable=%s)", total, len(selected), height, spendable)
     try:
         p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=900)
     except Exception as e:
@@ -440,24 +509,47 @@ def payout_once():
         return
     m = re.search(r'"txid"\s*:\s*"([0-9a-f]{64})"', p.stdout)
     txid = m.group(1) if m else None
+    if not txid:
+        log.error("payout: send rc=0 but no txid parsed; NOT marking paid; inspect wallet/DB manually")
+        return
     with DB_LOCK, db() as c:
-        for r in rows:
+        for r in selected:
+            for cid in r["ids"]:
+                c.execute("UPDATE credits SET paid=1 WHERE id=? AND paid=0", (cid,))
             c.execute("UPDATE balances SET grains=grains-? WHERE address=?", (r["grains"], r["address"]))
             c.execute("INSERT INTO payouts(address, grains, txid, ts) VALUES(?,?,?,?)",
                       (r["address"], r["grains"], txid, now))
     set_meta("last_payout", now)
-    log.info("payout: txid=%s paid %s grains to %s miners", txid, total, len(rows))
+    log.info("payout: txid=%s paid %s grains to %s miners", txid, total, len(selected))
+
+
+def init_payout_schedule():
+    now = time.time()
+    try:
+        n = float(get_meta("next_payout", 0) or 0)
+    except Exception:
+        n = 0.0
+    if n <= now or n > now + PAYOUT_INTERVAL_SECS + 120:
+        n = now + PAYOUT_INTERVAL_SECS
+    set_meta("next_payout", int(n))
+    return n
 
 
 def payout_thread():
     global PAYOUT_NEXT_TS
+    if not PAYOUT_NEXT_TS:
+        PAYOUT_NEXT_TS = init_payout_schedule()
     while True:
+        wait = PAYOUT_NEXT_TS - time.time()
+        if wait > 0:
+            time.sleep(min(wait, 60))
+            continue
         try:
             payout_once()
         except Exception as e:
             log.exception("payout loop error: %s", e)
         PAYOUT_NEXT_TS = time.time() + PAYOUT_INTERVAL_SECS
-        time.sleep(PAYOUT_INTERVAL_SECS)
+        set_meta("next_payout", int(PAYOUT_NEXT_TS))
 
 
 # ---------------------------------------------------------------------------
@@ -867,10 +959,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global PAYOUT_NEXT_TS
     if not POOL_ADDRESS:
         raise SystemExit("XSL_POOL_ADDRESS is required (set it in /etc/xsl-pool.env)")
     init_db()
-    log.info("starting pool on %s:%s, pool address %s", LISTEN[0], LISTEN[1], POOL_ADDRESS)
+    migrate_credits()
+    PAYOUT_NEXT_TS = init_payout_schedule()
+    log.info("starting pool on %s:%s, pool address %s, next payout %s", LISTEN[0], LISTEN[1], POOL_ADDRESS, int(PAYOUT_NEXT_TS))
     try:
         backfill_history()
     except Exception as e:

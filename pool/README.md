@@ -47,7 +47,8 @@ SQLite WAL at `XSL_POOL_DB`. Tables:
 - `shares` — every accepted share
 - `miners` — address, first/last seen
 - `blocks` — found blocks and credited grains
-- `balances` — pending grains per address
+- `balances` — aggregate pending grains per address
+- `credits` — per-block-credit rows with `mature_height`; this is the authoritative maturity ledger
 - `payouts` — successful payouts
 - `hashrate_history` — network/pool samples for the chart
 - `meta` — small key/value state
@@ -59,11 +60,16 @@ Back up `pool.db` together with the wallet; it contains accounting, not keys.
 - PPLNS window: 6 hours by default
 - Fee: 1% by default (constant in `pool.py`)
 - Minimum payout: 0.01 XSL
-- Check interval: hourly
-- Coinbase maturity: 24 blocks (~2h). If the wallet has no spendable
-  balance at a check, the payout is skipped and retried next hour.
-- `payout_eta_ts` in `/api/stats` is diagnostic only; the UI uses
-  `next_payout_ts` (next hourly check).
+- Check interval: hourly; `next_payout` is persisted in `meta`, so a restart
+  keeps the countdown and does not trigger an immediate payout.
+- Coinbase maturity: 24 blocks (~2h) **per credit**. `payout_once` selects only
+  `credits` with `mature_height <= current network height`; new immature credits
+  do not block older matured credits.
+- If the wallet has no spendable balance at a check, the payout is skipped and
+  retried next hour. `payout_eta_ts` is diagnostic only; the UI uses
+  `next_payout_ts`.
+- Legacy balances are migrated to the latest credited block at startup, so they
+  cannot be paid before that block matures.
 
 ## Notes
 

@@ -23,8 +23,8 @@ Live deployment: https://argonpool.com/xsl/
 - Pool validates every share with the RandomX verifier (`xsl-verify`)
 - Finds real blocks against the pool's own Scruple full node and credits 99% to PPLNS
 - Hourly payout check, minimum 0.01 XSL
-- 24-block coinbase maturity (~2 hours). If the balance is not mature at a check, payment is skipped and retried at the next hourly check
-- SQLite accounting, no external database
+- Per-credit 24-block coinbase maturity (~2 hours). The payout thread only pays credits whose `mature_height` is reached; immature credits wait for a later hourly check, and older matured credits are not blocked by newer immature ones
+- SQLite accounting, no external database; the next payout time is persisted and a restart does not trigger an immediate payout
 - Network + pool hashrate history (`/api/history`), chart frontend included
 - Chinese and English UI, address lookup
 
