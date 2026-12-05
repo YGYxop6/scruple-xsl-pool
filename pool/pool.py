@@ -1117,13 +1117,12 @@ def main():
     threading.Thread(target=payout_thread, daemon=True).start()
     threading.Thread(target=payout_confirm_thread, daemon=True).start()
     threading.Thread(target=history_thread, daemon=True).start()
+    ThreadingHTTPServer.request_queue_size = 128
     srv = ThreadingHTTPServer(LISTEN, Handler)
     srv.daemon_threads = True
-    srv.request_queue_size = 128
     if TLS_CERT and TLS_KEY and TLS_PORT:
         tls_srv = ThreadingHTTPServer((LISTEN[0], TLS_PORT), Handler)
         tls_srv.daemon_threads = True
-        tls_srv.request_queue_size = 128
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(TLS_CERT, TLS_KEY)
         tls_srv.socket = ctx.wrap_socket(tls_srv.socket, server_side=True)
