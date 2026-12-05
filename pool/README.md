@@ -77,8 +77,9 @@ Back up `pool.db` together with the wallet; it contains accounting, not keys.
   then marks credits paid, subtracts balances and writes `payouts`.
 - A `prepared` run left by a crash is marked `uncertain` at startup and is never
   auto-retried; this avoids double-pay. A broadcast tx that is not in any block
-  or the mempool after `XSL_PAYOUT_CONFIRM_BLOCKS` blocks is marked failed and
-  released; check the wallet before retrying manually.
+  or the mempool after `XSL_PAYOUT_CONFIRM_BLOCKS` blocks is marked `uncertain`;
+  its credits stay reserved and are not auto-retried. Check the wallet and
+  reconcile manually before releasing them.
 - Legacy balances are migrated to the latest credited block at startup, so they
   cannot be paid before that block matures.
 

@@ -552,7 +552,7 @@ def finalize_payout_runs():
             except Exception:
                 tx = None
             if not tx:
-                _fail_run(run["id"], "tx not found in blocks or mempool after confirmation window", True)
+                _fail_run(run["id"], "tx not found in blocks or mempool after confirmation window; manual reconciliation required", False)
 
 
 def payout_once():
@@ -632,7 +632,7 @@ def payout_once():
         try:
             p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=900)
         except Exception as e:
-            _fail_run(run_id, f"send exception: {e}", True)
+            _fail_run(run_id, f"send exception (tx may have reached the node): {e}", False)
             continue
         if p.returncode != 0:
             _fail_run(run_id, f"send rc={p.returncode}: {p.stderr[-200:]}", True)
@@ -698,6 +698,10 @@ RATE_LOCK = threading.Lock()
 
 
 def rate_ok(ip):
+    # Requests proxied by the site's nginx arrive from 127.0.0.1; rate-limiting
+    # that bucket would throttle every site visitor. Trust loopback only.
+    if ip in ("127.0.0.1", "::1"):
+        return True
     now = time.time()
     with RATE_LOCK:
         win, count = RATE.get(ip, (now, 0))
@@ -1115,12 +1119,14 @@ def main():
     threading.Thread(target=history_thread, daemon=True).start()
     srv = ThreadingHTTPServer(LISTEN, Handler)
     srv.daemon_threads = True
+    srv.request_queue_size = 128
     if TLS_CERT and TLS_KEY and TLS_PORT:
         tls_srv = ThreadingHTTPServer((LISTEN[0], TLS_PORT), Handler)
+        tls_srv.daemon_threads = True
+        tls_srv.request_queue_size = 128
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(TLS_CERT, TLS_KEY)
         tls_srv.socket = ctx.wrap_socket(tls_srv.socket, server_side=True)
-        tls_srv.daemon_threads = True
         threading.Thread(target=tls_srv.serve_forever, daemon=True).start()
         log.info("TLS listener on %s:%s", LISTEN[0], TLS_PORT)
     srv.serve_forever()
