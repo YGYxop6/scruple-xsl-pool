@@ -1,0 +1,155 @@
+diff --git a/src/pow.rs b/src/pow.rs
+index d3963b8..65762a6 100644
+--- a/src/pow.rs
++++ b/src/pow.rs
+@@ -568,9 +568,27 @@ impl RandomXMiner {
+         threads: usize,
+         cancel: Arc<AtomicBool>,
+         hash_counter: Arc<AtomicU64>,
++    ) -> Result<Option<(BlockHeader, Hash32)>, PowError> {
++        self.mine_header_with_target(seed, template_header, threads, cancel, hash_counter, None)
++    }
++
++    /// Like [`Self::mine_header`], but optionally stops at an easier pool share target
++    /// instead of the header's consensus target. The header itself is never modified, so
++    /// any returned solution that also meets `template_header.target_bits` is a valid block.
++    pub fn mine_header_with_target(
++        &mut self,
++        seed: Hash32,
++        template_header: BlockHeader,
++        threads: usize,
++        cancel: Arc<AtomicBool>,
++        hash_counter: Arc<AtomicU64>,
++        share_target: Option<U256>,
+     ) -> Result<Option<(BlockHeader, Hash32)>, PowError> {
+         // Validate target_bits up front before spawning workers.
+-        let target = bits_to_target(template_header.target_bits)?;
++        let target = match share_target {
++            Some(t) => t,
++            None => bits_to_target(template_header.target_bits)?,
++        };
+         if cancel.load(Ordering::Acquire) {
+             return Ok(None);
+         }
+diff --git a/src/rpc.rs b/src/rpc.rs
+index 4107292..628fb1c 100644
+--- a/src/rpc.rs
++++ b/src/rpc.rs
+@@ -2009,6 +2009,14 @@ where
+         let prev_hash_hex = tpl["prev_hash"].as_str().unwrap_or("").to_string();
+         let seed_hex = tpl["seed_hash"].as_str().unwrap_or("");
+         let block_hex = tpl["block_hex"].as_str().unwrap_or("");
++        // Optional pool share target: an easier target than the consensus target in the
++        // header. The header itself stays at consensus difficulty, so a solution that
++        // also meets `block.header.target_bits` remains a valid block.
++        let share_target = tpl["share_target_hex"]
++            .as_str()
++            .and_then(|s| hex::decode(s).ok())
++            .and_then(|b| <[u8; 32]>::try_from(b).ok())
++            .map(|b| U256::from_be_bytes(&b));
+ 
+         let seed_raw = match hex::decode(seed_hex) {
+             Ok(b) => b,
+@@ -2113,12 +2121,13 @@ where
+             })
+         };
+ 
+-        let solved = miner.mine_header(
++        let solved = miner.mine_header_with_target(
+             seed,
+             block.header.clone(),
+             threads,
+             Arc::clone(&template_cancel),
+             Arc::clone(&hash_counter),
++            share_target,
+         );
+ 
+         watcher_done.store(true, Ordering::SeqCst);
+@@ -2131,46 +2140,58 @@ where
+                 match call_rpc(
+                     &config.rpc_addr,
+                     "submit_block",
+-                    serde_json::json!({ "block_hex": hex::encode(block.to_bytes()) }),
++                    serde_json::json!({ "block_hex": hex::encode(block.to_bytes()), "address": &current_reward_address }),
+                     config.cookie.as_deref(),
+                 ) {
+                     Ok(resp) => {
+-                        stats.blocks_found += 1;
+-                        blocks_found.store(stats.blocks_found, Ordering::Relaxed);
+-                        let became_tip = resp
+-                            .get("became_tip")
+-                            .and_then(|v| v.as_bool())
+-                            .unwrap_or(false);
+                         let accepted_h = resp
+                             .get("height")
+                             .and_then(|v| v.as_u64())
+                             .unwrap_or(height);
+-                        eprintln!(
+-                            "[miner] FOUND BLOCK! height={accepted_h} hash={}.. pow={}.. payout={} became_tip={became_tip} (total_found={})",
+-                            &block_hash_hex[..16],
+-                            hex::encode(&pow_hash[..8]),
+-                            current_reward_address,
+-                            stats.blocks_found
+-                        );
+-                        match on_block_found(accepted_h, &current_reward_address) {
+-                            Ok(Some(next_addr)) => {
+-                                if let Err(e) = parse_address(&next_addr) {
++                        let is_block = resp
++                            .get("block")
++                            .and_then(|v| v.as_bool())
++                            .unwrap_or(true);
++                        if !is_block {
++                            eprintln!(
++                                "[miner] share accepted height={accepted_h} hash={}.. pow={}..",
++                                &block_hash_hex[..16],
++                                hex::encode(&pow_hash[..8])
++                            );
++                        } else {
++                            stats.blocks_found += 1;
++                            blocks_found.store(stats.blocks_found, Ordering::Relaxed);
++                            let became_tip = resp
++                                .get("became_tip")
++                                .and_then(|v| v.as_bool())
++                                .unwrap_or(false);
++                            eprintln!(
++                                "[miner] FOUND BLOCK! height={accepted_h} hash={}.. pow={}.. payout={} became_tip={became_tip} (total_found={})",
++                                &block_hash_hex[..16],
++                                hex::encode(&pow_hash[..8]),
++                                current_reward_address,
++                                stats.blocks_found
++                            );
++                            match on_block_found(accepted_h, &current_reward_address) {
++                                Ok(Some(next_addr)) => {
++                                    if let Err(e) = parse_address(&next_addr) {
++                                        fatal_err = Some(format!(
++                                            "invalid rotated payout address {next_addr:?}: {e}"
++                                        ));
++                                        break;
++                                    }
++                                    if next_addr != current_reward_address {
++                                        eprintln!("[miner] rotated next payout address -> {next_addr}");
++                                    }
++                                    current_reward_address = next_addr;
++                                }
++                                Ok(None) => {}
++                                Err(e) => {
+                                     fatal_err = Some(format!(
+-                                        "invalid rotated payout address {next_addr:?}: {e}"
++                                        "failed to rotate mining payout address after block #{accepted_h}: {e}"
+                                     ));
+                                     break;
+                                 }
+-                                if next_addr != current_reward_address {
+-                                    eprintln!("[miner] rotated next payout address -> {next_addr}");
+-                                }
+-                                current_reward_address = next_addr;
+-                            }
+-                            Ok(None) => {}
+-                            Err(e) => {
+-                                fatal_err = Some(format!(
+-                                    "failed to rotate mining payout address after block #{accepted_h}: {e}"
+-                                ));
+-                                break;
+                             }
+                         }
+                     }

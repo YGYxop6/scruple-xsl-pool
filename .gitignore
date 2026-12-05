@@ -1,0 +1,31 @@
+# secrets and runtime state
+.env
+*.env
+!*.example.env
+pool.db
+*.sqlite
+*.sqlite3
+data/
+*.cookie
+wallet*.json
+*.wallet
+*.pass
+*.passphrase
+*.log
+
+# builds
+target/
+dist/
+*.tar.gz
+*.zip
+node_modules/
+
+# editor/OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# python
+__pycache__/
+*.pyc

@@ -1,0 +1,77 @@
+diff --git a/src/bin/xsl-verify.rs b/src/bin/xsl-verify.rs
+new file mode 100644
+index 0000000..aa3c9f9
+--- /dev/null
++++ b/src/bin/xsl-verify.rs
+@@ -0,0 +1,71 @@
++//! Pool share verifier: reads JSON lines from stdin, verifies a Scruple block's
++//! RandomX PoW against both the consensus target in the header and an easier share
++//! target (256x by default). Writes one JSON result per input line.
++//!
++//! Input:  {"block_hex":"...", "seed_hex":"...", "height":123}
++//! Output: {"ok":true,"hash":"...","block_hash":"...","height":123,
++//!          "network":false,"share":true,"target_bits":...,"network_target":"...","share_target":"..."}
++
++use std::io::{self, BufRead, Write};
++
++use scruple::pow::{bits_to_target, RandomXEngine, U256};
++use scruple::types::Block;
++
++fn main() {
++    let stdin = io::stdin();
++    let mut stdout = io::stdout();
++    let mut engine = RandomXEngine::new();
++
++    for line in stdin.lock().lines() {
++        let line = match line {
++            Ok(l) => l,
++            Err(e) => {
++                let _ = writeln!(stdout, "{{\"ok\":false,\"error\":\"stdin: {e}\"}}");
++                continue;
++            }
++        };
++        if line.trim().is_empty() {
++            continue;
++        }
++        let out = match verify_line(&mut engine, &line) {
++            Ok(v) => v,
++            Err(e) => serde_json::json!({"ok": false, "error": e}),
++        };
++        let _ = writeln!(stdout, "{}", out);
++        let _ = stdout.flush();
++    }
++}
++
++fn verify_line(engine: &mut RandomXEngine, line: &str) -> Result<serde_json::Value, String> {
++    let v: serde_json::Value =
++        serde_json::from_str(line).map_err(|e| format!("bad json: {e}"))?;
++    let block_hex = v["block_hex"].as_str().ok_or("missing block_hex")?;
++    let seed_hex = v["seed_hex"].as_str().ok_or("missing seed_hex")?;
++
++    let raw = hex::decode(block_hex).map_err(|e| format!("bad block_hex: {e}"))?;
++    let block = Block::from_bytes(&raw).map_err(|e| format!("decode block: {e:?}"))?;
++    let seed_bytes = hex::decode(seed_hex).map_err(|e| format!("bad seed_hex: {e}"))?;
++    let seed: [u8; 32] = seed_bytes
++        .try_into()
++        .map_err(|_| "seed_hex is not 32 bytes".to_string())?;
++
++    let hash = engine
++        .hash_header(seed, &block.header)
++        .map_err(|e| format!("randomx: {e:?}"))?;
++    let network_target = bits_to_target(block.header.target_bits)
++        .map_err(|e| format!("bits: {e:?}"))?;
++    let share_target = network_target.saturating_mul_u64(256);
++    let h = U256::from_be_bytes(&hash);
++
++    Ok(serde_json::json!({
++        "ok": true,
++        "hash": hex::encode(hash),
++        "block_hash": hex::encode(block.header.block_hash()),
++        "height": v["height"].as_u64(),
++        "target_bits": block.header.target_bits,
++        "network": h <= network_target,
++        "share": h <= share_target,
++        "network_target": hex::encode(network_target.to_be_bytes()),
++        "share_target": hex::encode(share_target.to_be_bytes()),
++    }))
++}
