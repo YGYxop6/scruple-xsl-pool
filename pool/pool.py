@@ -400,11 +400,19 @@ def handle_submit_block(params, ip=None):
         }
     height = meta.get("height")
     seed = meta.get("seed")
+    expected_bits = meta.get("target_bits")
     if not seed:
         raise RuntimeError("no seed for template")
+    if expected_bits is None:
+        raise RuntimeError("no target bits for template")
     out = VERIFIER.verify(block_hex, seed, height)
+    if int(out.get("target_bits") or -1) != int(expected_bits):
+        # The verifier derives its share target from the submitted header. If
+        # the header target differs from the pool template, a miner could
+        # submit a fake easy-target "share" outside the pool's share target.
+        raise RuntimeError("target bits mismatch")
     hash_hex = out["hash"]
-    work = work_for_target(int(out["share_target"], 16))
+    work = work_for_target(share_target_for(int(expected_bits)))
     if out.get("network"):
         try:
             res = node_rpc("submit_block", {"block_hex": block_hex})
@@ -886,6 +894,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path in ("/admin", "/admin/"):
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._send(404, '{"ok":false,"error":"not found"}')
             return self._send(200, dashboard_html(stats_json()), "text/html; charset=utf-8")
         if path == "/api/stats":
             return self._send(200, json.dumps(stats_json(), ensure_ascii=False))
@@ -952,7 +962,7 @@ class Handler(BaseHTTPRequestHandler):
             elif method == "info":
                 res = node_rpc("info", {})
             else:
-                res = node_rpc(method, params)
+                return self._send(200, json.dumps({"ok": False, "error": "method not allowed"}))
             return self._send(200, json.dumps({"ok": True, "result": res}))
         except Exception as e:
             return self._send(200, json.dumps({"ok": False, "error": str(e)}))

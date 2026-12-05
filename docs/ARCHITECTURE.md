@@ -31,9 +31,15 @@ The patched miner:
 3. submits `{block_hex, address}` on a share
 4. treats `{block:false}` as an accepted share; `{block:true}` as a block
 
-The pool verifies every submission with `xsl-verify` (RandomX), records the
-share at the miner's fixed `--to` address, and only forwards consensus-valid
-blocks to the node.
+The pool verifies every submission with `xsl-verify` (RandomX), **checks that
+the submitted header's `target_bits` equals the cached pool template's target**,
+records the share at the miner's fixed `--to` address using the pool's share
+target (network target x256), and only forwards consensus-valid blocks to the
+node. A mismatched target is rejected before any share is recorded.
+
+The HTTP JSON-RPC endpoint is a whitelist: `get_block_template`, `submit_block`
+and `info`. It is not a generic pass-through to the node RPC. `/admin` is
+localhost-only.
 
 ## Accounting
 

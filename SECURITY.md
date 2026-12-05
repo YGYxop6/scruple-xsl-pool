@@ -28,10 +28,19 @@ and only expose the endpoints you need.
 - Make the wallet, passphrase file and node cookie readable only by that user.
 - Back up the pool wallet and its passphrase offline; losing either loses funds.
 - Keep the node RPC on localhost and never publish its cookie.
-- Set a firewall; only expose 80/443 and the node P2P port if required.
+- The pool HTTP endpoint exposes only `get_block_template`, `submit_block` and
+  `info`; do not add a generic pass-through to the node RPC.
+- `/admin` is restricted to localhost; keep it that way or add real auth.
+- Set a firewall; only expose the miner port, 80/443 if used, SSH and the node
+  P2P port if required.
+- Run the pool as a dedicated unprivileged user with a systemd sandbox
+  (`NoNewPrivileges`, `ProtectSystem`, `ReadWritePaths`) if possible.
 - Do not commit `.env`, `pool.db`, wallets or `data/.cookie`.
 - Review `pool.py` before trusting it with funds; it is deliberately small,
   but it is still software written for this deployment.
+- Every submitted header's `target_bits` must equal the cached pool template's
+  target. The verifier must never derive the share target from the miner's own
+  header; otherwise a miner can submit an easy-target fake share.
 - Payouts are hourly and require 24 confirmations; plan liquidity accordingly.
 
 ## Miner builds
