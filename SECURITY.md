@@ -21,10 +21,11 @@ and only expose the endpoints you need.
 
 ## Hardening checklist
 
-- Put nginx (or another TLS terminator) in front of the pool; do not expose
-  port 8080 directly to the internet.
-- Bind the pool to `127.0.0.1` (`XSL_LISTEN_HOST=127.0.0.1`).
-- Run the pool as a dedicated unprivileged user.
+- Use the built-in TLS listener (`XSL_TLS_CERT`, `XSL_TLS_KEY`, `XSL_TLS_PORT`) or nginx TLS; do not expose plain 8080 to the internet.
+- Keep plain HTTP on `127.0.0.1` (`XSL_LISTEN_HOST=127.0.0.1`) if nginx is in front; only bind TLS publicly.
+- Run the pool as a dedicated unprivileged user (the example unit uses `xsl`).
+- Disable SSH root login and use a key-only admin user with sudo.
+- Enable a host firewall (only SSH, TLS/miner port, and the node P2P port) and fail2ban for sshd.
 - Make the wallet, passphrase file and node cookie readable only by that user.
 - Back up the pool wallet and its passphrase offline; losing either loses funds.
 - Keep the node RPC on localhost and never publish its cookie.
@@ -42,6 +43,11 @@ and only expose the endpoints you need.
   target. The verifier must never derive the share target from the miner's own
   header; otherwise a miner can submit an easy-target fake share.
 - Payouts are hourly and require 24 confirmations; plan liquidity accordingly.
+- Payout batches use `payout_runs` and only mark credits paid after the txid is
+  seen in a block. A `prepared` run left by a crash is `uncertain` and is not
+  auto-retried; check the wallet manually.
+- The legacy plain HTTP port is a compatibility fallback only; migrate miners to
+  `https://` and close it when possible.
 
 ## Miner builds
 

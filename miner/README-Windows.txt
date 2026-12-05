@@ -6,7 +6,7 @@ Files: scruple.exe, libstdc++-6.dll, libgcc_s_seh-1.dll, data\.cookie
 
 Run from THIS folder (PowerShell or CMD):
 
-  .\scruple.exe mine --network mainnet --rpc http://pool.argonpool.com:8080 --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
+  .\scruple.exe mine --network mainnet --data-dir data --rpc https://pool.argonpool.com:80 --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
 
 Replace <YOUR_XSL_ADDRESS> with your own xsl1... payout address.
 

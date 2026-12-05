@@ -15,6 +15,7 @@ Patches apply to the official **Scruple v0.0.2** source:
 |---|---|
 | `patches/0001-pool-share-target.patch` | Adds `share_target_hex` support to the RandomX miner loop and sends the fixed `--to` address in `submit_block`; treats the pool's `{block:false}` response as an accepted share |
 | `patches/0002-xsl-verify.patch` | Adds the `xsl-verify` helper binary used by the pool server to verify shares/blocks |
+| `patches/0003-tls-rpc.patch` | Adds rustls HTTPS support to the JSON-RPC client; use `--rpc https://...` for a TLS pool |
 
 The patches are MIT, matching upstream Scruple. See `THIRD_PARTY_NOTICES.md`.
 
@@ -24,10 +25,11 @@ The patches are MIT, matching upstream Scruple. See `THIRD_PARTY_NOTICES.md`.
 ./build-linux.sh
 ```
 
-This clones the official repo, applies both patches, builds `scruple` and
+This clones the official repo, applies the three patches, builds `scruple` and
 `xsl-verify`, and leaves a miner tarball in `dist/`.
 
-Requirements: Rust toolchain, a C/C++ compiler, CMake.
+Requirements: Rust toolchain, a C/C++ compiler, CMake. The TLS patch pulls
+`rustls`, `ring`, and `webpki-roots` from crates.io.
 
 ## Windows build
 
@@ -58,7 +60,7 @@ Keep those files together. The EXE is unsigned; SmartScreen may warn.
 
 ```bash
 ./scruple mine --network mainnet \
-  --rpc http://pool.example.com:8080 \
+  --rpc https://pool.example.com \
   --to <YOUR_XSL_ADDRESS> \
   --threads 8 --full-mem --continuous
 ```
@@ -67,8 +69,18 @@ Keep those files together. The EXE is unsigned; SmartScreen may warn.
 - `--full-mem` needs about 2 GB RAM; omit if low.
 - Use a fixed `--to`; never `--wallet` for pool mining (it rotates the payout address and splits your account).
 - `data/.cookie` must exist; a dummy 64-zero file is fine for the public pool.
+- Use `https://` for the TLS listener. Plain `http://` remains available only for
+  old clients; do not expose it publicly if you can avoid it.
 
 ## Verified
 
 A Windows x86_64 build of the same patches was tested on an 8-thread Ryzen 7
 5800H at about 1.05-1.10 kH/s and logged `[miner] share accepted`.
+
+TLS client builds were verified against the Let's Encrypt listener:
+
+- Linux: `scruple mine --rpc https://pool.argonpool.com:80 ...` connects, gets a template, hashes
+- Windows: the packaged EXE does the same with `data\\.cookie` present
+
+The pool's public TLS endpoint uses port 80 because the host provider filters
+443/8443; use the port printed by the pool operator.

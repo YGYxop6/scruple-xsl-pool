@@ -20,6 +20,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import ssl
 import threading
 import time
 import urllib.request
@@ -40,6 +41,9 @@ MINER_WIN_ZIP = os.environ.get("XSL_MINER_WIN_ZIP", f"{BASE}/pool/scruple-pool-m
 NODE_RPC = os.environ.get("XSL_NODE_RPC", "http://127.0.0.1:18332")
 POOL_ADDRESS = os.environ.get("XSL_POOL_ADDRESS", "").strip()
 PUBLIC_HOST = os.environ.get("XSL_PUBLIC_HOST", "pool.example.com").strip()
+TLS_CERT = os.environ.get("XSL_TLS_CERT", "").strip()
+TLS_KEY = os.environ.get("XSL_TLS_KEY", "").strip()
+TLS_PORT = int(os.environ.get("XSL_TLS_PORT", "0") or "0")
 ADDR_RE = re.compile(r"^(xsl1:|txsl1:|dxsl1:)[0-9a-fA-F]{64}$|^(xsl1|txsl1|dxsl1)[0-9a-z]{20,}$")
 
 
@@ -52,6 +56,8 @@ PAYOUT_INTERVAL_SECS = 3600
 PAYOUT_NEXT_TS = 0.0
 MIN_PAYOUT_GRAINS = 1_000_000          # 0.01 XSL
 PAYOUT_FEE_RESERVE_GRAINS = 200_000    # 0.002 XSL
+MAX_PAYOUT_ADDRESSES = int(os.environ.get("XSL_PAYOUT_MAX_ADDRESSES", "100"))
+PAYOUT_CONFIRM_BLOCKS = int(os.environ.get("XSL_PAYOUT_CONFIRM_BLOCKS", "6"))
 BLOCK_REWARD_GRAINS = 100_000_000      # 1 XSL
 LISTEN = (os.environ.get("XSL_LISTEN_HOST", "0.0.0.0"), int(os.environ.get("XSL_LISTEN_PORT", "8080")))
 
@@ -115,9 +121,21 @@ def init_db():
                 block_height INTEGER NOT NULL,
                 mature_height INTEGER NOT NULL,
                 ts INTEGER NOT NULL,
-                paid INTEGER NOT NULL DEFAULT 0
+                paid INTEGER NOT NULL DEFAULT 0,
+                payout_run_id INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_credits_mature ON credits(paid, mature_height);
+            CREATE TABLE IF NOT EXISTS payout_runs(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                address_count INTEGER NOT NULL,
+                total_grains INTEGER NOT NULL,
+                txid TEXT,
+                broadcast_height INTEGER,
+                confirmed_height INTEGER,
+                error TEXT
+            );
             CREATE TABLE IF NOT EXISTS payouts(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 address TEXT NOT NULL,
@@ -139,10 +157,10 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_hashrate_history_ts ON hashrate_history(ts);
             """
         )
-        for table, col in (("shares", "ip"), ("miners", "last_ip")):
+        for table, col in (("shares", "ip"), ("miners", "last_ip"), ("credits", "payout_run_id")):
             cols = [row[1] for row in c.execute(f"PRAGMA table_info({table})").fetchall()]
             if col not in cols:
-                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT" if col in ("ip", "last_ip") else f"ALTER TABLE {table} ADD COLUMN {col} INTEGER")
 
 
 def get_meta(key, default=None):
@@ -449,8 +467,96 @@ def spendable_grains():
     return int(m.group(1))
 
 
-def payout_once():
+def reconcile_payout_runs():
+    """A prepared run means we crashed before/around broadcast. Do not auto-retry."""
+    with DB_LOCK, db() as c:
+        rows = c.execute("SELECT id FROM payout_runs WHERE status='prepared'").fetchall()
+        for r in rows:
+            c.execute(
+                "UPDATE payout_runs SET status='uncertain', error=? WHERE id=?",
+                ("prepared before restart; manual reconciliation required", r["id"]),
+            )
+    if rows:
+        log.error("payout: %s prepared run(s) marked uncertain; manual reconciliation required", len(rows))
+
+
+def _finalize_run(run_id, confirmed_height):
     now = int(time.time())
+    with DB_LOCK, db() as c:
+        run = c.execute("SELECT * FROM payout_runs WHERE id=?", (run_id,)).fetchone()
+        if not run or run["status"] != "broadcast":
+            return
+        rows = c.execute(
+            "SELECT address, SUM(grains) AS g FROM credits "
+            "WHERE payout_run_id=? AND paid=0 GROUP BY address",
+            (run_id,),
+        ).fetchall()
+        for r in rows:
+            c.execute(
+                "UPDATE credits SET paid=1 WHERE payout_run_id=? AND address=? AND paid=0",
+                (run_id, r["address"]),
+            )
+            c.execute("UPDATE balances SET grains=grains-? WHERE address=?", (r["g"], r["address"]))
+            c.execute(
+                "INSERT INTO payouts(address, grains, txid, ts) VALUES(?,?,?,?)",
+                (r["address"], r["g"], run["txid"], now),
+            )
+        c.execute(
+            "UPDATE payout_runs SET status='confirmed', confirmed_height=? WHERE id=?",
+            (int(confirmed_height), run_id),
+        )
+    set_meta("last_payout", now)
+    log.info("payout run %s confirmed at height %s txid=%s", run_id, confirmed_height, run["txid"])
+
+
+def _fail_run(run_id, error, release):
+    with DB_LOCK, db() as c:
+        c.execute(
+            "UPDATE payout_runs SET status=?, error=? WHERE id=?",
+            ("failed" if release else "uncertain", error, run_id),
+        )
+        if release:
+            c.execute("UPDATE credits SET payout_run_id=NULL WHERE payout_run_id=?", (run_id,))
+    log.warning("payout run %s %s: %s", run_id, "failed/released" if release else "uncertain", error)
+
+
+def finalize_payout_runs():
+    net = network_stats()
+    height = net.get("height")
+    if not height:
+        return
+    with DB_LOCK, db() as c:
+        runs = [dict(r) for r in c.execute(
+            "SELECT id, txid, broadcast_height FROM payout_runs WHERE status='broadcast'"
+        ).fetchall()]
+    for run in runs:
+        txid = run["txid"]
+        start = run["broadcast_height"]
+        if not txid or start is None:
+            continue
+        found = None
+        for h in range(int(start) + 1, int(height) + 1):
+            try:
+                block = node_rpc("get_block", {"height": h})
+            except Exception:
+                continue
+            if txid in (block.get("txids") or []):
+                found = h
+                break
+        if found is not None:
+            _finalize_run(run["id"], found)
+            continue
+        if int(height) - int(start) >= PAYOUT_CONFIRM_BLOCKS:
+            try:
+                tx = node_rpc("get_tx", {"txid": txid})
+            except Exception:
+                tx = None
+            if not tx:
+                _fail_run(run["id"], "tx not found in blocks or mempool after confirmation window", True)
+
+
+def payout_once():
+    finalize_payout_runs()
     net = network_stats()
     height = net.get("height")
     if not height:
@@ -459,7 +565,7 @@ def payout_once():
     with DB_LOCK, db() as c:
         credit_rows = c.execute(
             "SELECT id, address, grains FROM credits "
-            "WHERE paid=0 AND mature_height<=? AND grains>0 ORDER BY id",
+            "WHERE paid=0 AND payout_run_id IS NULL AND mature_height<=? AND grains>0 ORDER BY id",
             (int(height),),
         ).fetchall()
         balances = {
@@ -489,46 +595,69 @@ def payout_once():
     if not selected:
         log.info("payout: nothing mature above threshold (height=%s)", height)
         return
-    total = sum(r["grains"] for r in selected)
-    try:
-        spendable = spendable_grains()
-    except Exception as e:
-        log.warning("payout: balance query failed: %s", e)
-        return
-    if spendable < total + PAYOUT_FEE_RESERVE_GRAINS:
-        log.warning("payout: need %s + reserve, spendable %s; skipping", total, spendable)
-        return
-    cmd = [BIN, "send", "--network", "mainnet", "--data-dir", DATA_DIR,
-           "--rpc", "127.0.0.1:18332", "--wallet", WALLET,
-           "--fee-rate", "1", "--fast-fluff"]
-    for r in selected:
-        cmd += ["--to", f"{r['address']}={r['grains']/1e8:.8f}"]
-    pw = open(WALLET_PASS_FILE).read().strip()
-    env = os.environ.copy()
-    env["SCRUPLE_PASSPHRASE"] = pw
-    log.info("payout: sending %s grains to %s miners (height=%s, spendable=%s)", total, len(selected), height, spendable)
-    try:
-        p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=900)
-    except Exception as e:
-        log.warning("payout: send failed: %s", e)
-        return
-    if p.returncode != 0:
-        log.warning("payout: send rc=%s out=%s err=%s", p.returncode, p.stdout[-300:], p.stderr[-300:])
-        return
-    m = re.search(r'"txid"\s*:\s*"([0-9a-f]{64})"', p.stdout)
-    txid = m.group(1) if m else None
-    if not txid:
-        log.error("payout: send rc=0 but no txid parsed; NOT marking paid; inspect wallet/DB manually")
-        return
-    with DB_LOCK, db() as c:
-        for r in selected:
-            for cid in r["ids"]:
-                c.execute("UPDATE credits SET paid=1 WHERE id=? AND paid=0", (cid,))
-            c.execute("UPDATE balances SET grains=grains-? WHERE address=?", (r["grains"], r["address"]))
-            c.execute("INSERT INTO payouts(address, grains, txid, ts) VALUES(?,?,?,?)",
-                      (r["address"], r["grains"], txid, now))
-    set_meta("last_payout", now)
-    log.info("payout: txid=%s paid %s grains to %s miners", txid, total, len(selected))
+
+    batches = [selected[i:i + MAX_PAYOUT_ADDRESSES] for i in range(0, len(selected), MAX_PAYOUT_ADDRESSES)]
+    for batch in batches:
+        total = sum(r["grains"] for r in batch)
+        try:
+            spendable = spendable_grains()
+        except Exception as e:
+            log.warning("payout: balance query failed: %s", e)
+            return
+        if spendable < total + PAYOUT_FEE_RESERVE_GRAINS:
+            log.warning("payout: need %s + reserve, spendable %s; skipping batch", total, spendable)
+            break
+        with DB_LOCK, db() as c:
+            cur = c.execute(
+                "INSERT INTO payout_runs(ts, status, address_count, total_grains) VALUES(?,?,?,?)",
+                (int(time.time()), "prepared", len(batch), total),
+            )
+            run_id = cur.lastrowid
+            for r in batch:
+                c.execute(
+                    "UPDATE credits SET payout_run_id=? WHERE id IN (%s) AND payout_run_id IS NULL"
+                    % ",".join("?" for _ in r["ids"]),
+                    [run_id] + r["ids"],
+                )
+        cmd = [BIN, "send", "--network", "mainnet", "--data-dir", DATA_DIR,
+               "--rpc", "127.0.0.1:18332", "--wallet", WALLET,
+               "--fee-rate", "1", "--fast-fluff"]
+        for r in batch:
+            cmd += ["--to", f"{r['address']}={r['grains']/1e8:.8f}"]
+        pw = open(WALLET_PASS_FILE).read().strip()
+        env = os.environ.copy()
+        env["SCRUPLE_PASSPHRASE"] = pw
+        log.info("payout run %s: sending %s grains to %s miners (height=%s, spendable=%s)",
+                 run_id, total, len(batch), height, spendable)
+        try:
+            p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=900)
+        except Exception as e:
+            _fail_run(run_id, f"send exception: {e}", True)
+            continue
+        if p.returncode != 0:
+            _fail_run(run_id, f"send rc={p.returncode}: {p.stderr[-200:]}", True)
+            continue
+        m = re.search(r'"txid"\s*:\s*"([0-9a-f]{64})"', p.stdout)
+        txid = m.group(1) if m else None
+        if not txid:
+            _fail_run(run_id, "send rc=0 but no txid parsed", False)
+            continue
+        broadcast_height = network_stats().get("height")
+        with DB_LOCK, db() as c:
+            c.execute(
+                "UPDATE payout_runs SET status='broadcast', txid=?, broadcast_height=? WHERE id=?",
+                (txid, int(broadcast_height) if broadcast_height else None, run_id),
+            )
+        log.info("payout run %s broadcast: txid=%s height=%s", run_id, txid, broadcast_height)
+
+
+def payout_confirm_thread():
+    while True:
+        try:
+            finalize_payout_runs()
+        except Exception as e:
+            log.exception("payout confirm loop error: %s", e)
+        time.sleep(120)
 
 
 def init_payout_schedule():
@@ -974,6 +1103,7 @@ def main():
         raise SystemExit("XSL_POOL_ADDRESS is required (set it in /etc/xsl-pool.env)")
     init_db()
     migrate_credits()
+    reconcile_payout_runs()
     PAYOUT_NEXT_TS = init_payout_schedule()
     log.info("starting pool on %s:%s, pool address %s, next payout %s", LISTEN[0], LISTEN[1], POOL_ADDRESS, int(PAYOUT_NEXT_TS))
     try:
@@ -981,9 +1111,18 @@ def main():
     except Exception as e:
         log.exception("history backfill error: %s", e)
     threading.Thread(target=payout_thread, daemon=True).start()
+    threading.Thread(target=payout_confirm_thread, daemon=True).start()
     threading.Thread(target=history_thread, daemon=True).start()
     srv = ThreadingHTTPServer(LISTEN, Handler)
     srv.daemon_threads = True
+    if TLS_CERT and TLS_KEY and TLS_PORT:
+        tls_srv = ThreadingHTTPServer((LISTEN[0], TLS_PORT), Handler)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(TLS_CERT, TLS_KEY)
+        tls_srv.socket = ctx.wrap_socket(tls_srv.socket, server_side=True)
+        tls_srv.daemon_threads = True
+        threading.Thread(target=tls_srv.serve_forever, daemon=True).start()
+        log.info("TLS listener on %s:%s", LISTEN[0], TLS_PORT)
     srv.serve_forever()
 
 

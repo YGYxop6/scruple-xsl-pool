@@ -1,0 +1,113 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index e197bbb..36aa597 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -26,8 +26,10 @@ rand = "0.8"
+ rand_chacha = "0.3"
+ randomx-rs = "1.6"
+ redb = "2"
++rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ serde = { version = "1.0", features = ["derive"] }
+ serde_json = "1.0"
+ sqisign-rs = "0.6"
+ thiserror = "2.0"
++webpki-roots = "0.26"
+ zeroize = { version = "1", features = ["derive"] }
+diff --git a/src/rpc.rs b/src/rpc.rs
+index 628fb1c..8b6911a 100644
+--- a/src/rpc.rs
++++ b/src/rpc.rs
+@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
+ 
+ use rand::rngs::OsRng;
+ use rand::RngCore;
++use rustls::pki_types::ServerName;
++use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::chain::{ResolvedInput, MAX_HEADERS_RANGE};
+@@ -1744,9 +1746,12 @@ fn dispatch_rpc(
+ }
+ 
+ // ---------------------------------------------------------------------------
+-// Minimal std-only HTTP JSON-RPC client
++// Minimal std-only HTTP JSON-RPC client (HTTP or HTTPS via rustls)
+ // ---------------------------------------------------------------------------
+ 
++trait RpcStream: Read + Write {}
++impl<T: Read + Write> RpcStream for T {}
++
+ /// Call a Scruple JSON-RPC endpoint with optional `.cookie` authentication token
+ /// using the default 300-second read timeout.
+ pub fn call_rpc(
+@@ -1774,12 +1779,14 @@ pub fn call_rpc_with_timeout(
+     cookie: Option<&str>,
+     timeout: Option<Duration>,
+ ) -> Result<serde_json::Value, String> {
++    let tls = rpc_addr.starts_with("https://");
+     let addr = rpc_addr
+         .strip_prefix("http://")
++        .or_else(|| rpc_addr.strip_prefix("https://"))
+         .unwrap_or(rpc_addr)
+         .trim_end_matches('/');
+ 
+-    let mut stream = if let Ok(mut addrs) = addr.to_socket_addrs() {
++    let mut tcp = if let Ok(mut addrs) = addr.to_socket_addrs() {
+         let sock = addrs
+             .next()
+             .ok_or_else(|| format!("failed to resolve RPC address {addr}"))?;
+@@ -1789,13 +1796,30 @@ pub fn call_rpc_with_timeout(
+         TcpStream::connect(addr).map_err(|e| format!("failed to connect to node at {addr}: {e}"))?
+     };
+ 
+-    stream
+-        .set_read_timeout(timeout)
++    tcp.set_read_timeout(timeout)
+         .map_err(|e| e.to_string())?;
+-    stream
+-        .set_write_timeout(Some(Duration::from_secs(10)))
++    tcp.set_write_timeout(Some(Duration::from_secs(10)))
+         .map_err(|e| e.to_string())?;
+ 
++    let mut stream: Box<dyn RpcStream> = if tls {
++        let host = addr
++            .rsplit_once(':')
++            .map(|(h, _)| h)
++            .unwrap_or(addr);
++        let mut roots = RootCertStore::empty();
++        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
++        let config = ClientConfig::builder()
++            .with_root_certificates(roots)
++            .with_no_client_auth();
++        let server_name = ServerName::try_from(host.to_string())
++            .map_err(|e| format!("invalid TLS server name {host}: {e}"))?;
++        let conn = ClientConnection::new(Arc::new(config), server_name)
++            .map_err(|e| format!("TLS setup failed: {e}"))?;
++        Box::new(StreamOwned::new(conn, tcp))
++    } else {
++        Box::new(tcp)
++    };
++
+     let req = RpcRequest {
+         method: method.to_string(),
+         params,
+@@ -1815,8 +1839,17 @@ pub fn call_rpc_with_timeout(
+         .map_err(|e| e.to_string())?;
+     stream.flush().map_err(|e| e.to_string())?;
+ 
+-    let mut raw = String::new();
+-    stream.read_to_string(&mut raw).map_err(|e| e.to_string())?;
++    let mut raw_bytes = Vec::new();
++    let mut buf = [0u8; 8192];
++    loop {
++        match stream.read(&mut buf) {
++            Ok(0) => break,
++            Ok(n) => raw_bytes.extend_from_slice(&buf[..n]),
++            Err(e) if e.kind() == ErrorKind::UnexpectedEof => break,
++            Err(e) => return Err(e.to_string()),
++        }
++    }
++    let raw = String::from_utf8(raw_bytes).map_err(|e| e.to_string())?;
+     let (headers, json_body) = raw
+         .split_once("\r\n\r\n")
+         .ok_or_else(|| "malformed HTTP response".to_string())?;

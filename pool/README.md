@@ -11,7 +11,9 @@
 - Verifies shares with the `xsl-verify` helper using RandomX
 - Records shares, miners, blocks, balances and payouts in SQLite
 - Credits a found block's 99% (1% fee default) to the PPLNS window
-- Runs a payout thread every hour; skips immature balances
+- Runs a payout thread every hour; creates `payout_runs`, broadcasts, and only marks credits paid after the txid is confirmed in a block
+- Splits payouts into batches of `XSL_PAYOUT_MAX_ADDRESSES` addresses (default 100)
+- Optional TLS listener on `XSL_TLS_PORT` using `XSL_TLS_CERT` / `XSL_TLS_KEY`
 - Exposes:
   - `/api/stats`
   - `/api/miner?address=...`
@@ -49,6 +51,7 @@ SQLite WAL at `XSL_POOL_DB`. Tables:
 - `blocks` — found blocks and credited grains
 - `balances` — aggregate pending grains per address
 - `credits` — per-block-credit rows with `mature_height`; this is the authoritative maturity ledger
+- `payout_runs` — prepared/broadcast/confirmed/uncertain payout batches
 - `payouts` — successful payouts
 - `hashrate_history` — network/pool samples for the chart
 - `meta` — small key/value state
@@ -68,13 +71,23 @@ Back up `pool.db` together with the wallet; it contains accounting, not keys.
 - If the wallet has no spendable balance at a check, the payout is skipped and
   retried next hour. `payout_eta_ts` is diagnostic only; the UI uses
   `next_payout_ts`.
+- Each batch creates a `payout_runs` row (`prepared`). The selected credits get
+  that run id, so they are not selected again. After a successful broadcast the
+  run is `broadcast`; a separate confirmation thread scans blocks for the txid,
+  then marks credits paid, subtracts balances and writes `payouts`.
+- A `prepared` run left by a crash is marked `uncertain` at startup and is never
+  auto-retried; this avoids double-pay. A broadcast tx that is not in any block
+  or the mempool after `XSL_PAYOUT_CONFIRM_BLOCKS` blocks is marked failed and
+  released; check the wallet before retrying manually.
 - Legacy balances are migrated to the latest credited block at startup, so they
   cannot be paid before that block matures.
 
 ## Notes
 
 - The pool is sized for a few hundred miners on a 4 vCPU / 4 GB host.
-- Keep the HTTP port on localhost and put nginx/TLS in front.
+- Keep the HTTP port on localhost and put nginx/TLS in front, or use the built-in TLS listener.
+- To bind TLS on port 80/443 as the unprivileged pool user, grant
+  `CAP_NET_BIND_SERVICE` (see `pool/systemd/`).
 - Every share's header `target_bits` must equal the cached template target; the
   pool rejects mismatches. Do not compute work from the miner-supplied header.
 - The JSON-RPC pass-through is whitelisted to `get_block_template`,

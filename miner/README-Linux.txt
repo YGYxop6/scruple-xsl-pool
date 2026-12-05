@@ -7,7 +7,7 @@ Files: scruple, data/.cookie, README.txt
 Run from THIS folder:
 
   chmod +x scruple
-  ./scruple mine --network mainnet --rpc http://pool.argonpool.com:8080 --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
+  ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
 
 Replace <YOUR_XSL_ADDRESS> with your own xsl1... payout address.
 

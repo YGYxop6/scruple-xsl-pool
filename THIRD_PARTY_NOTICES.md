@@ -29,6 +29,16 @@ ZIP, keep the runtime exception notice and make the corresponding GCC source
 available as required by that license. Building from source avoids shipping
 prebuilt DLLs.
 
+## rustls / ring / webpki-roots
+
+The TLS miner patch links:
+
+- rustls — Apache-2.0 / MIT / ISC
+- ring — ISC-style / OpenSSL-style
+- webpki-roots — MPL-2.0
+
+See the crate metadata in `Cargo.lock` for the exact versions.
+
 ## JetBrains Mono
 
 The frontend uses JetBrains Mono via Google Fonts. JetBrains Mono is licensed

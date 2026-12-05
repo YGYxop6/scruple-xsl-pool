@@ -13,6 +13,7 @@ git clone --depth 1 --branch v0.0.2 https://github.com/scruple-money/scruple.git
 cd scruple
 git apply /path/to/miner/patches/0001-pool-share-target.patch
 git apply /path/to/miner/patches/0002-xsl-verify.patch
+git apply /path/to/miner/patches/0003-tls-rpc.patch
 cargo build --release --bin scruple --bin xsl-verify
 sudo install -m 0755 target/release/scruple /usr/local/bin/scruple
 sudo install -m 0755 target/release/xsl-verify /usr/local/bin/xsl-verify
@@ -59,8 +60,10 @@ sudo chmod 600 /etc/xsl-pool.env
 sudo editor /etc/xsl-pool.env
 ```
 
-Set `XSL_POOL_ADDRESS`, paths, `XSL_LISTEN_HOST=127.0.0.1`, and the miner
-package paths if you want the download endpoints.
+Set `XSL_POOL_ADDRESS`, paths, `XSL_LISTEN_HOST`, TLS paths and the miner
+package paths if you want the download endpoints. If the pool binds 80/443 as
+the unprivileged user, use the `AmbientCapabilities=CAP_NET_BIND_SERVICE` from
+the example unit.
 
 Run:
 
@@ -71,13 +74,39 @@ sudo systemctl enable --now xsl-pool.service
 
 Use `pool/systemd/xsl-pool.service.example` as a starting point.
 
-## 6. Put nginx in front
+## 6. TLS
 
-Use `pool/nginx/xsl-pool.conf.example`; set your domain and TLS certificate.
-Only expose 80/443. Proxy the exact `/api/xsl/*`, `/xsl/miner` and
-`/xsl/miner-windows` locations to `127.0.0.1:8080`.
+The pool has a built-in TLS listener; no nginx is required for the miner path.
 
-## 7. Deploy the frontend
+```bash
+sudo apt install certbot
+sudo ufw allow 80/tcp
+sudo certbot certonly --standalone -d pool.example.com
+sudo install -d -m 750 -o xsl -g xsl /opt/xsl-pool/tls
+sudo install -m 640 -o xsl -g xsl /etc/letsencrypt/live/pool.example.com/fullchain.pem /opt/xsl-pool/tls/fullchain.pem
+sudo install -m 600 -o xsl -g xsl /etc/letsencrypt/live/pool.example.com/privkey.pem /opt/xsl-pool/tls/privkey.pem
+```
+
+Set `XSL_TLS_CERT`, `XSL_TLS_KEY`, `XSL_TLS_PORT=443` in the env file and
+restart. If you use port 80, certbot renewal needs a pre-hook to stop the pool
+and a post-hook to start it; see `SECURITY.md` and the renewal hook example.
+
+Alternatively, keep the pool on `127.0.0.1:8080` and terminate TLS in nginx
+with `pool/nginx/xsl-pool.conf.example`.
+
+## 7. Firewall / SSH
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 443/tcp   # or 80 if TLS is on 80
+sudo ufw allow 8080/tcp  # only if plain miners still need it
+sudo ufw enable
+sudo apt install fail2ban
+```
+
+Disable `PermitRootLogin` in sshd and keep a key-only sudo user.
+
+## 8. Deploy the frontend
 
 Copy `site/` to `/var/www/argonpool` (or your web root) and keep the absolute
 asset paths used by the pages. The pages call:
@@ -87,17 +116,18 @@ asset paths used by the pages. The pages call:
 - `/api/xsl/history?hours=24`
 - `/xsl/miner`, `/xsl/miner-windows`
 
-## 8. Build miner packages (optional)
+## 9. Build miner packages (optional)
 
 - Linux: `miner/build-linux.sh`
 - Windows: `miner/build-windows.sh` (requires mingw-w64 and the Windows Rust target)
 
 Place the outputs at the paths in `XSL_MINER_TAR` / `XSL_MINER_WIN_ZIP`.
 
-## 9. Verify
+## 10. Verify
 
 ```bash
 curl -fsS http://127.0.0.1:8080/health
+curl -fsS --resolve pool.example.com:443:127.0.0.1 https://pool.example.com/health
 curl -fsS http://127.0.0.1:8080/api/stats | jq '.hashrate_hs, .blocks_total'
 curl -fsS 'http://127.0.0.1:8080/api/history?hours=24' | jq '.points | length'
 curl -fsS 'http://127.0.0.1:8080/api/miner?address=<ADDRESS>' | jq '.found'
@@ -109,6 +139,7 @@ Then check the public pages and the language switch.
 
 - Keep the wallet passphrase and node cookie off the web root.
 - Run the pool as an unprivileged user.
-- Bind the pool to localhost; terminate TLS at nginx.
+- Use TLS for miners; close plain 8080 when old clients are gone.
+- Use a dedicated user, a firewall and fail2ban.
 - Back up the wallet, passphrase and database.
 - Review `SECURITY.md`.

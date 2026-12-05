@@ -11,7 +11,7 @@ Live deployment: https://argonpool.com/xsl/
 
 | Path | What it is |
 |---|---|
-| `pool/` | Single-file Python pool server (`pool.py`), SQLite accounting, PPLNS, hourly payouts, hashrate history API |
+| `pool/` | Single-file Python pool server (`pool.py`), SQLite accounting, PPLNS, payout runs + confirmation, hashrate history API |
 | `miner/` | Patches and build scripts for the pool-aware Scruple miner (Linux + Windows) |
 | `site/` | Static XSL pool frontend (Chinese/English, live charts, address lookup) |
 | `docs/` | Architecture, deployment and API notes |
@@ -25,6 +25,9 @@ Live deployment: https://argonpool.com/xsl/
 - Hourly payout check, minimum 0.01 XSL
 - Per-credit 24-block coinbase maturity (~2 hours). The payout thread only pays credits whose `mature_height` is reached; immature credits wait for a later hourly check, and older matured credits are not blocked by newer immature ones
 - SQLite accounting, no external database; the next payout time is persisted and a restart does not trigger an immediate payout
+- Payout runs are recorded and only marked paid after the txid is seen in a block; a crash or an unconfirmed tx cannot silently double-pay
+- Payouts are split into batches (`XSL_PAYOUT_MAX_ADDRESSES`, default 100 addresses per transaction)
+- Optional TLS listener (Python `ssl`) with a Let's Encrypt or custom certificate; the miner supports `https://` via rustls
 - Network + pool hashrate history (`/api/history`), chart frontend included
 - Chinese and English UI, address lookup
 
@@ -35,7 +38,7 @@ Live deployment: https://argonpool.com/xsl/
 ```bash
 chmod +x scruple
 ./scruple mine --network mainnet \
-  --rpc http://pool.example.com:8080 \
+  --rpc https://pool.example.com \
   --to <YOUR_XSL_ADDRESS> \
   --threads 8 --full-mem --continuous
 ```
@@ -46,7 +49,7 @@ Use the packaged Windows ZIP from the site (or build it with `miner/build-window
 Keep `scruple.exe`, both DLLs and `data\.cookie` in the same folder, then:
 
 ```powershell
-.\scruple.exe mine --network mainnet --rpc http://pool.example.com:8080 --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
+.\scruple.exe mine --network mainnet --data-dir data --rpc https://pool.example.com --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
 ```
 
 `data/.cookie` is a dummy file; the public pool ignores it, but the miner requires it.
@@ -58,10 +61,11 @@ Never use `--wallet` for pool mining; use a fixed `--to`.
 ```bash
 git clone https://github.com/YGYxop6/scruple-xsl-pool.git
 cd scruple-xsl-pool
+useradd --system --home /opt/xsl-pool --shell /usr/sbin/nologin xsl
 cp pool/config.example.env /etc/xsl-pool.env
-# edit /etc/xsl-pool.env: pool address, wallet path, node paths
-sudo -u xsl set -a; . /etc/xsl-pool.env; set +a
-python3 pool/pool.py
+chmod 600 /etc/xsl-pool.env
+# edit paths, XSL_POOL_ADDRESS, TLS cert/key
+sudo -u xsl env $(grep -v '^#' /etc/xsl-pool.env | xargs) python3 /opt/xsl-pool/pool.py
 ```
 
 See `docs/DEPLOY.md` for the full node + pool + nginx setup.

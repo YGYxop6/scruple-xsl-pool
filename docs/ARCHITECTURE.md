@@ -5,7 +5,7 @@
 ```
 miner (patched scruple)
         |
-        | JSON-RPC over HTTP: get_block_template / submit_block
+        | JSON-RPC over HTTP(S): get_block_template / submit_block
         v
 pool.py (this repo)  --->  Scruple full node (localhost RPC)
         |                         |
@@ -48,7 +48,8 @@ localhost-only.
 - `blocks`: found height/hash/finder/credited
 - `balances`: aggregate pending grains per address
 - `credits`: per-block-credit rows with `block_height` and `mature_height`
-- `payouts`: successful sends
+- `payout_runs`: payout batch state (`prepared`, `broadcast`, `confirmed`, `uncertain`, `failed`)
+- `payouts`: confirmed sends
 - PPLNS: last 6 hours of work; block reward 1 XSL; 1% fee; 99% credited to
   the PPLNS window
 - Grains: 1 XSL = 100,000,000 grains
@@ -58,11 +59,14 @@ localhost-only.
 A thread runs every hour. The next check is persisted in `meta`, so a restart
 keeps the countdown and does not trigger an immediate payout. At the check it
 reads only `credits` whose `mature_height` (block height + 24) has been reached,
-groups them by address, sends one multi-recipient transaction for all addresses
-at or above 0.01 XSL, marks exactly those credit rows paid, subtracts their
-amounts from `balances`, and records one `payouts` row per address. New immature
-credits do not block older matured credits. `next_payout_ts` is the next check;
-`payout_eta_ts` is diagnostic.
+groups them by address, splits into batches of at most
+`XSL_PAYOUT_MAX_ADDRESSES` addresses, creates a `payout_runs` row per batch, and
+assigns the selected credits to that run. It broadcasts one multi-recipient
+transaction per batch and records the txid. A separate confirmation thread scans
+new blocks for the txid; only then are the credits marked paid, balances
+subtracted and `payouts` rows written. New immature credits do not block older
+matured credits. A prepared run left by a crash becomes `uncertain` and is not
+auto-retried. `next_payout_ts` is the next check; `payout_eta_ts` is diagnostic.
 
 ## Hashrate history
 
@@ -76,7 +80,8 @@ credits do not block older matured credits. `next_payout_ts` is the next check;
 
 ## Trust boundaries
 
-- Miner -> pool: untrusted network input; every share is verified
+- Miner -> pool: untrusted network input; every share is verified and the header target must match the cached template
+- Miner -> pool transport: optional TLS (rustls clients); plain 8080 is only a compatibility fallback
 - Pool -> node: localhost RPC with the node cookie; never expose the cookie
 - Pool -> wallet: hot wallet with a passphrase file; full host compromise is
   equivalent to wallet compromise

@@ -25,6 +25,9 @@ The pages expect the pool API at `/api/xsl/stats`, `/api/xsl/miner`,
 `/api/xsl/history` and the miner downloads at `/xsl/miner`,
 `/xsl/miner-windows`. See `pool/nginx/xsl-pool.conf.example`.
 
+The miner commands use `https://pool.argonpool.com:80` because that host's
+provider filters 443/8443; change the port if your TLS listener differs.
+
 ## Customize
 
 - Replace `argonpool.com` links and the X handle in the pages if you fork.
