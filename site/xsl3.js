@@ -4,6 +4,12 @@
   const T = EN ? {
     noBlocks: 'No blocks yet',
     noMiners: 'No miners yet',
+    newBlock: 'New',
+    mature: 'Mature',
+    maturity: 'Maturity',
+    unverified: 'Unverified',
+    matureUnverified: 'Mature · unverified',
+    orphan: 'Orphan',
     address: 'Address',
     shares: 'Shares (total / 24h)',
     hashrate: 'Hashrate (10m / 24h)',
@@ -20,6 +26,12 @@
   } : {
     noBlocks: '还没有出块',
     noMiners: '还没有矿工',
+    newBlock: '新的',
+    mature: '成熟',
+    maturity: '成熟进度',
+    unverified: '未验证',
+    matureUnverified: '成熟·未验证',
+    orphan: '孤块',
     address: '地址',
     shares: '份额（总 / 24h）',
     hashrate: '算力（10m / 24h）',
@@ -93,11 +105,35 @@
       const br = $('x-block-rows');
       if (br) {
         const rows = Array.isArray(d.recent_blocks) ? d.recent_blocks : [];
+        const maturity = Math.max(1, Number(d.block_maturity) || 24);
+        const networkHeight = Number(d.network_height);
         br.innerHTML = rows.length
-          ? rows.map((b) => '<tr><td class="mono">' + esc(b.height) + '</td><td>' + esc(when(b.ts)) +
-              '</td><td class="mono">' + esc(String(b.hash || '').slice(0, 16)) + '…</td><td>' +
-              ((Number(b.credited) || 0) / 1e8).toFixed(8) + ' XSL</td></tr>').join('')
-          : '<tr><td colspan="4">' + esc(T.noBlocks) + '</td></tr>';
+          ? rows.map((b) => {
+              const confirmations = Number.isFinite(networkHeight)
+                ? Math.max(0, networkHeight - Number(b.height || 0))
+                : 0;
+              let label, cls;
+              if (b.orphan || b.status === 'orphan') {
+                label = T.orphan; cls = 'orphan';
+              } else if (b.status === 'unknown') {
+                if (confirmations >= maturity) {
+                  label = T.matureUnverified; cls = 'unknown';
+                } else {
+                  label = confirmations + '/' + maturity + ' · ' + T.unverified; cls = 'unknown';
+                }
+              } else if (confirmations <= 0) {
+                label = T.newBlock; cls = 'new';
+              } else if (confirmations >= maturity) {
+                label = T.mature; cls = 'mature';
+              } else {
+                label = confirmations + '/' + maturity; cls = 'progress';
+              }
+              return '<tr><td class="mono">' + esc(b.height) + '</td><td>' + esc(when(b.ts)) +
+                '</td><td class="mono">' + esc(String(b.hash || '').slice(0, 16)) + '…</td>' +
+                '<td><span class="badge ' + cls + '">' + esc(label) + '</span></td><td>' +
+                ((Number(b.credited) || 0) / 1e8).toFixed(8) + ' XSL</td></tr>';
+            }).join('')
+          : '<tr><td colspan="5">' + esc(T.noBlocks) + '</td></tr>';
       }
 
       const mr = $('x-miner-rows');

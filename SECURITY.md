@@ -31,7 +31,9 @@ and only expose the endpoints you need.
 - Keep the node RPC on localhost and never publish its cookie.
 - The pool HTTP endpoint exposes only `get_block_template`, `submit_block` and
   `info`; do not add a generic pass-through to the node RPC.
-- `/admin` is restricted to localhost; keep it that way or add real auth.
+- `/admin` requires `XSL_ADMIN_TOKEN` plus an `X-Admin-Token` header; if the token is unset it returns 404. Never proxy `/admin` through the public site.
+- Payout addresses must follow the node's parser: legacy mainnet `xsl1:`/`xsl2:` with 64 hex characters, or Bech32m `xsl1...` with version 1/2, a valid checksum and exactly 32 decoded bytes. Reject testnet/devnet and checksum-only strings that the node would reject.
+- `payout_once` must limit selected credits to the global `spendable - reserve` budget across all addresses, oldest credits first. A per-address budget can select several groups whose sum exceeds the balance and make the whole batch skip.
 - Set a firewall; only expose the miner port, 80/443 if used, SSH and the node
   P2P port if required.
 - Run the pool as a dedicated unprivileged user with a systemd sandbox

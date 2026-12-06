@@ -18,7 +18,11 @@ import json
 import logging
 import os
 import re
+import secrets
+import select
+import shutil
 import sqlite3
+import html
 import subprocess
 import ssl
 import threading
@@ -28,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 BASE = os.environ.get("XSL_POOL_HOME", "/opt/xsl-pool")
-DATA_DIR = os.environ.get("XSL_NODE_DATA_DIR", f"{BASE}/node-data")
+DATA_DIR = os.environ.get("XSL_NODE_DATA_DIR", "/root/scruple/data")
 DB_PATH = os.environ.get("XSL_POOL_DB", f"{BASE}/pool/pool.db")
 WALLET = os.environ.get("XSL_POOL_WALLET", f"{BASE}/pool-wallet.json")
 WALLET_PASS_FILE = os.environ.get("XSL_POOL_WALLET_PASS_FILE", f"{BASE}/.walletpass")
@@ -44,11 +48,89 @@ PUBLIC_HOST = os.environ.get("XSL_PUBLIC_HOST", "pool.example.com").strip()
 TLS_CERT = os.environ.get("XSL_TLS_CERT", "").strip()
 TLS_KEY = os.environ.get("XSL_TLS_KEY", "").strip()
 TLS_PORT = int(os.environ.get("XSL_TLS_PORT", "0") or "0")
-ADDR_RE = re.compile(r"^(xsl1:|txsl1:|dxsl1:)[0-9a-fA-F]{64}$|^(xsl1|txsl1|dxsl1)[0-9a-z]{20,}$")
+ADMIN_TOKEN = os.environ.get("XSL_ADMIN_TOKEN", "").strip()
+TRUSTED_PROXIES = {
+    p.strip() for p in os.environ.get("XSL_TRUSTED_PROXIES", "127.0.0.1,::1").split(",") if p.strip()
+}
+LEGACY_ADDR_RE = re.compile(r"^xsl[12]:[0-9a-fA-F]{64}\Z")
+BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+BECH32M_CONST = 0x2BC830A3
+
+
+def _convert_bits(data, from_bits=5, to_bits=8, pad=False):
+    acc = 0
+    bits = 0
+    maxv = (1 << to_bits) - 1
+    out = bytearray()
+    for value in data:
+        if value >> from_bits:
+            return None
+        acc = (acc << from_bits) | value
+        bits += from_bits
+        while bits >= to_bits:
+            bits -= to_bits
+            out.append((acc >> bits) & maxv)
+    if pad:
+        if bits:
+            out.append((acc << (to_bits - bits)) & maxv)
+    elif bits >= from_bits or ((acc << (to_bits - bits)) & maxv) != 0:
+        return None
+    return bytes(out)
+
+
+
+def _bech32_polymod(values):
+    chk = 1
+    generator = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
+    for value in values:
+        top = chk >> 25
+        chk = ((chk & 0x1FFFFFF) << 5) ^ value
+        for i in range(5):
+            if (top >> i) & 1:
+                chk ^= generator[i]
+    return chk
+
+
+def _bech32_hrp_expand(hrp):
+    return [ord(x) >> 5 for x in hrp] + [0] + [ord(x) & 31 for x in hrp]
+
+
+def _valid_bech32m(addr):
+    if not isinstance(addr, str) or not addr:
+        return False
+    if addr != addr.lower() and addr != addr.upper():
+        return False
+    low = addr.lower()
+    if any(ord(c) < 33 or ord(c) > 126 for c in low):
+        return False
+    sep = low.rfind("1")
+    if sep <= 0 or sep + 7 > len(low):
+        return False
+    hrp = low[:sep]
+    if hrp != "xsl":
+        return False
+    try:
+        values = [BECH32_CHARSET.index(c) for c in low[sep + 1:]]
+    except ValueError:
+        return False
+    if _bech32_polymod(_bech32_hrp_expand(hrp) + values) != BECH32M_CONST:
+        return False
+    payload = values[:-6]
+    if not payload:
+        return False
+    version = payload[0]
+    if version not in (1, 2):
+        return False
+    decoded = _convert_bits(payload[1:], 5, 8, False)
+    return decoded is not None and len(decoded) == 32
 
 
 def valid_addr(a):
-    return isinstance(a, str) and bool(ADDR_RE.match(a))
+    if not isinstance(a, str):
+        return False
+    if LEGACY_ADDR_RE.fullmatch(a) is not None:
+        return True
+    return _valid_bech32m(a)
 FEE_PERCENT = 1.0
 SHARE_MULTIPLIER = 256
 PPLNS_WINDOW_SECS = 6 * 3600
@@ -105,10 +187,12 @@ def init_db():
             CREATE TABLE IF NOT EXISTS blocks(
                 height INTEGER PRIMARY KEY,
                 hash TEXT NOT NULL,
+                block_id TEXT,
                 finder TEXT,
                 ts INTEGER NOT NULL,
                 reward INTEGER NOT NULL,
-                credited INTEGER NOT NULL
+                credited INTEGER NOT NULL,
+                orphan INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS balances(
                 address TEXT PRIMARY KEY,
@@ -157,10 +241,14 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_hashrate_history_ts ON hashrate_history(ts);
             """
         )
-        for table, col in (("shares", "ip"), ("miners", "last_ip"), ("credits", "payout_run_id")):
+        for table, col in (("shares", "ip"), ("miners", "last_ip"), ("credits", "payout_run_id"), ("blocks", "block_id"), ("blocks", "orphan")):
             cols = [row[1] for row in c.execute(f"PRAGMA table_info({table})").fetchall()]
             if col not in cols:
-                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT" if col in ("ip", "last_ip") else f"ALTER TABLE {table} ADD COLUMN {col} INTEGER")
+                c.execute(
+                    f"ALTER TABLE {table} ADD COLUMN {col} TEXT"
+                    if col in ("ip", "last_ip", "block_id")
+                    else f"ALTER TABLE {table} ADD COLUMN {col} INTEGER"
+                )
 
 
 def get_meta(key, default=None):
@@ -249,8 +337,21 @@ class Verifier:
             try:
                 self.proc.stdin.write(req + "\n")
                 self.proc.stdin.flush()
+                ready, _, _ = select.select([self.proc.stdout], [], [], 10)
+                if not ready:
+                    self.proc.kill()
+                    self.proc = None
+                    raise RuntimeError("verifier timed out")
                 line = self.proc.stdout.readline()
-            except Exception:
+            except Exception as e:
+                if self.proc is not None:
+                    try:
+                        self.proc.kill()
+                    except Exception:
+                        pass
+                self.proc = None
+                if isinstance(e, RuntimeError):
+                    raise
                 line = ""
             if not line:
                 self.proc = None
@@ -320,7 +421,7 @@ def record_share(addr, height, work, hash_hex, is_block=False, ip=None):
     return inserted
 
 
-def credit_block(height, block_hash, finder):
+def credit_block(height, block_hash, finder, block_id=None):
     now = int(time.time())
     pool_fee = int(BLOCK_REWARD_GRAINS * FEE_PERCENT / 100.0)
     distributable = BLOCK_REWARD_GRAINS - pool_fee
@@ -349,8 +450,8 @@ def credit_block(height, block_hash, finder):
                     )
                     credited += credit
         c.execute(
-            "INSERT INTO blocks(height, hash, finder, ts, reward, credited) VALUES(?,?,?,?,?,?)",
-            (height, block_hash, finder, now, BLOCK_REWARD_GRAINS, credited),
+            "INSERT INTO blocks(height, hash, block_id, finder, ts, reward, credited) VALUES(?,?,?,?,?,?,?)",
+            (height, block_hash, block_id, finder, now, BLOCK_REWARD_GRAINS, credited),
         )
     log.info("block %s credited %s grains to %s miners (finder %s)", height, credited, len(rows) if total > 0 else 0, finder)
     return True
@@ -430,6 +531,7 @@ def handle_submit_block(params, ip=None):
         # submit a fake easy-target "share" outside the pool's share target.
         raise RuntimeError("target bits mismatch")
     hash_hex = out["hash"]
+    block_id = str(out.get("block_hash") or "").lower() or None
     work = work_for_target(share_target_for(int(expected_bits)))
     if out.get("network"):
         try:
@@ -440,7 +542,7 @@ def handle_submit_block(params, ip=None):
             return {"block": False, "share": True, "height": height, "hash": hash_hex, "error": str(e)}
         h = res.get("height", height)
         record_share(miner_addr, h, work, hash_hex, True, ip)
-        credit_block(h, hash_hex, miner_addr)
+        credit_block(h, hash_hex, miner_addr, block_id)
         return {"block": True, "height": h, "hash": hash_hex, "became_tip": res.get("became_tip", False)}
     if out.get("share"):
         record_share(miner_addr, height, work, hash_hex, False, ip)
@@ -564,7 +666,7 @@ def payout_once():
         return
     with DB_LOCK, db() as c:
         credit_rows = c.execute(
-            "SELECT id, address, grains FROM credits "
+            "SELECT id, address, grains, block_height FROM credits "
             "WHERE paid=0 AND payout_run_id IS NULL AND mature_height<=? AND grains>0 ORDER BY id",
             (int(height),),
         ).fetchall()
@@ -572,15 +674,84 @@ def payout_once():
             r["address"]: int(r["grains"])
             for r in c.execute("SELECT address, grains FROM balances").fetchall()
         }
+
+    # A credit is only payable while the block that created it is still
+    # canonical. Without this check a reorg can leave orphaned block credits
+    # payable after maturity, and the blocks.height primary key prevents the
+    # replacement block from being credited again.
+    heights = sorted({int(r["block_height"]) for r in credit_rows if r["block_height"] is not None})
+    orphan_heights = set()
+    if heights:
+        with DB_LOCK, db() as c:
+            placeholders = ",".join("?" for _ in heights)
+            orphan_heights = {
+                int(row["height"])
+                for row in c.execute(
+                    f"SELECT height FROM blocks WHERE orphan=1 AND height IN ({placeholders})",
+                    heights,
+                ).fetchall()
+            }
+        if orphan_heights:
+            before = len(credit_rows)
+            credit_rows = [
+                r for r in credit_rows
+                if int(r["block_height"]) not in orphan_heights
+            ]
+            heights = sorted({int(r["block_height"]) for r in credit_rows if r["block_height"] is not None})
+            log.warning(
+                "payout: excluded %s credit(s) from orphan block(s) %s",
+                before - len(credit_rows), sorted(orphan_heights),
+            )
+    if heights:
+        with DB_LOCK, db() as c:
+            placeholders = ",".join("?" for _ in heights)
+            stored = {
+                int(row["height"]): str(row["block_id"] or "").lower()
+                for row in c.execute(
+                    f"SELECT height, block_id FROM blocks WHERE height IN ({placeholders})",
+                    heights,
+                ).fetchall()
+            }
+        for h in heights:
+            stored_id = stored.get(h)
+            if not stored_id:
+                log.warning("payout: block %s has no stored block_id; skipping canonical check", h)
+                continue
+            try:
+                res = node_rpc("get_headers", {"from_height": h, "count": 1})
+                headers = res.get("headers") or []
+                block = headers[0] if headers else {}
+            except Exception as e:
+                log.warning("payout: canonical check failed at height %s: %s", h, e)
+                return
+            canonical = str(block.get("hash") or "").lower()
+            if not canonical or canonical != stored_id:
+                log.error(
+                    "payout: block %s is no longer canonical (stored_id=%s chain=%s); "
+                    "aborting payout for manual reconciliation",
+                    h, stored_id, canonical,
+                )
+                return
+    try:
+        spendable = spendable_grains()
+    except Exception as e:
+        log.warning("payout: balance query failed: %s", e)
+        return
+    budget = max(0, int(spendable) - PAYOUT_FEE_RESERVE_GRAINS)
     groups = {}
+    spent = 0
     for r in credit_rows:
         addr = r["address"]
         if not valid_addr(addr):
             log.warning("payout: invalid credit address %r id=%s; skipping", addr, r["id"])
             continue
         g = groups.setdefault(addr, {"grains": 0, "ids": []})
-        g["grains"] += int(r["grains"])
+        amount = int(r["grains"])
+        if spent + amount > budget:
+            continue
+        g["grains"] += amount
         g["ids"].append(int(r["id"]))
+        spent += amount
     selected = []
     for addr, g in groups.items():
         if g["grains"] < MIN_PAYOUT_GRAINS:
@@ -635,14 +806,16 @@ def payout_once():
             _fail_run(run_id, f"send exception (tx may have reached the node): {e}", False)
             continue
         if p.returncode != 0:
-            _fail_run(run_id, f"send rc={p.returncode}: {p.stderr[-200:]}", True)
+            # A non-zero CLI exit does not prove the node rejected the tx; it may
+            # have broadcast and still exited non-zero. Never release credits here.
+            _fail_run(run_id, f"send rc={p.returncode}: {p.stderr[-200:]}", False)
             continue
         m = re.search(r'"txid"\s*:\s*"([0-9a-f]{64})"', p.stdout)
         txid = m.group(1) if m else None
         if not txid:
             _fail_run(run_id, "send rc=0 but no txid parsed", False)
             continue
-        broadcast_height = network_stats().get("height")
+        broadcast_height = network_stats().get("height") or height
         with DB_LOCK, db() as c:
             c.execute(
                 "UPDATE payout_runs SET status='broadcast', txid=?, broadcast_height=? WHERE id=?",
@@ -704,6 +877,10 @@ def rate_ok(ip):
         return True
     now = time.time()
     with RATE_LOCK:
+        if len(RATE) > 4096:
+            for key, (win, _count) in list(RATE.items()):
+                if now - win > 60:
+                    RATE.pop(key, None)
         win, count = RATE.get(ip, (now, 0))
         if now - win > 10:
             RATE[ip] = (now, 1)
@@ -766,6 +943,8 @@ def miner_lookup(addr):
 
 NET_CACHE = {"ts": 0, "height": None, "hashrate_hs": 0.0, "target_bits": 0}
 NET_LOCK = threading.Lock()
+BLOCK_STATUS_CACHE = {"ts": 0.0, "key": None, "headers": {}}
+BLOCK_STATUS_LOCK = threading.Lock()
 HISTORY_INTERVAL_SECS = 60
 HISTORY_KEEP_SECS = 7 * 86400
 
@@ -883,6 +1062,55 @@ def history_json(hours=24):
     return {"ok": True, "hours": hours, "points": rows}
 
 
+def mark_block_status(blocks):
+    """Annotate blocks as canonical/orphan/unknown using the node's header chain."""
+    if not blocks:
+        return blocks
+    heights = [int(b["height"]) for b in blocks if b.get("height") is not None]
+    if not heights:
+        return blocks
+    key = tuple(
+        (int(b["height"]), str(b.get("block_id") or "").lower(), int(b.get("orphan") or 0))
+        for b in blocks
+    )
+    now = time.time()
+    with BLOCK_STATUS_LOCK:
+        cached = BLOCK_STATUS_CACHE
+        if cached["key"] == key and now - cached["ts"] < 15:
+            by_height = dict(cached["headers"])
+        else:
+            by_height = None
+    if by_height is None:
+        by_height = {}
+        lo, hi = min(heights), max(heights)
+        try:
+            res = node_rpc("get_headers", {"from_height": lo, "count": hi - lo + 1})
+            for i, header in enumerate(res.get("headers") or []):
+                h = header.get("height", lo + i)
+                by_height[int(h)] = str(header.get("hash") or "").lower()
+            with BLOCK_STATUS_LOCK:
+                BLOCK_STATUS_CACHE.update({"ts": now, "key": key, "headers": dict(by_height)})
+        except Exception as e:
+            log.warning("block status: header lookup failed: %s", e)
+    for b in blocks:
+        height = int(b["height"])
+        stored_id = str(b.get("block_id") or "").lower()
+        canonical = by_height.get(height) or ""
+        if int(b.get("orphan") or 0):
+            status = "orphan"
+        elif not stored_id:
+            status = "unknown"
+        elif canonical and canonical == stored_id:
+            status = "canonical"
+        elif canonical:
+            status = "orphan"
+        else:
+            status = "unknown"
+        b["status"] = status
+        b["orphan"] = status == "orphan"
+    return blocks
+
+
 def stats_json():
     now = int(time.time())
     with DB_LOCK, db() as c:
@@ -896,9 +1124,9 @@ def stats_json():
         shares_total = c.execute("SELECT COUNT(*) AS n FROM shares").fetchone()["n"]
         blocks_total = c.execute("SELECT COUNT(*) AS n FROM blocks").fetchone()["n"]
         pending = c.execute("SELECT COALESCE(SUM(grains),0) AS g FROM balances").fetchone()["g"]
-        last_block = c.execute("SELECT height, hash, ts, credited FROM blocks ORDER BY height DESC LIMIT 1").fetchone()
+        last_block = c.execute("SELECT height, hash, block_id, orphan, ts, credited FROM blocks ORDER BY height DESC LIMIT 1").fetchone()
         recent_blocks = [dict(r) for r in c.execute(
-            "SELECT height, hash, finder, ts, credited FROM blocks ORDER BY height DESC LIMIT 10"
+            "SELECT height, hash, block_id, orphan, finder, ts, credited FROM blocks ORDER BY height DESC LIMIT 20"
         ).fetchall()]
         top = [dict(r) for r in c.execute(
             "SELECT m.address, m.shares, m.work, m.last_seen, "
@@ -912,6 +1140,12 @@ def stats_json():
         paid_total = c.execute("SELECT COALESCE(SUM(grains),0) AS g FROM payouts").fetchone()["g"]
         last_credited = c.execute("SELECT MAX(height) AS h FROM blocks WHERE credited>0").fetchone()["h"]
     net = network_stats()
+    recent_blocks = mark_block_status(recent_blocks)
+    last_block = dict(last_block) if last_block else None
+    if last_block:
+        status_row = next((b for b in recent_blocks if int(b["height"]) == int(last_block["height"])), None)
+        last_block["status"] = status_row.get("status", "unknown") if status_row else "unknown"
+        last_block["orphan"] = last_block["status"] == "orphan"
     next_attempt = int(PAYOUT_NEXT_TS or (now + PAYOUT_INTERVAL_SECS))
     payout_eta = next_attempt
     if pending > 0 and last_credited and net["height"]:
@@ -957,13 +1191,17 @@ def dashboard_html(st):
 
     rows = ""
     for b in st["recent_blocks"]:
-        rows += f"<tr><td>{b['height']}</td><td>{b['hash'][:16]}…</td><td>{b['credited']/1e8:.8f}</td><td>{time.strftime('%m-%d %H:%M', time.localtime(b['ts']))}</td></tr>"
+        h = html.escape(str(b.get("hash") or ""))
+        rows += f"<tr><td>{html.escape(str(b['height']))}</td><td>{h[:16]}…</td><td>{b['credited']/1e8:.8f}</td><td>{time.strftime('%m-%d %H:%M', time.localtime(b['ts']))}</td></tr>"
     miners = ""
     for m in st["top_miners"]:
-        miners += f"<tr><td>{m['address'][:18]}…</td><td>{m['shares']}</td><td>{fmt_hs((m.get('recent_work') or 0)/600)}</td><td>{time.strftime('%H:%M', time.localtime(m['last_seen']))}</td></tr>"
+        a = html.escape(str(m.get("address") or ""))
+        miners += f"<tr><td>{a[:18]}…</td><td>{m['shares']}</td><td>{fmt_hs((m.get('recent_work') or 0)/600)}</td><td>{time.strftime('%H:%M', time.localtime(m['last_seen']))}</td></tr>"
     pays = ""
     for p in st["payouts"]:
-        pays += f"<tr><td>{p['address'][:18]}…</td><td>{p['grains']/1e8:.8f}</td><td>{(p['txid'] or '')[:16]}…</td><td>{time.strftime('%m-%d %H:%M', time.localtime(p['ts']))}</td></tr>"
+        a = html.escape(str(p.get("address") or ""))
+        t = html.escape(str(p.get("txid") or ""))
+        pays += f"<tr><td>{a[:18]}…</td><td>{p['grains']/1e8:.8f}</td><td>{t[:16]}…</td><td>{time.strftime('%m-%d %H:%M', time.localtime(p['ts']))}</td></tr>"
     return f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <title>Scruple XSL Pool</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://argonpool.com/rail.css">
@@ -988,21 +1226,94 @@ code{{background:#21262d;padding:2px 6px;border-radius:5px;font-size:12px}}
 <div class="card"><div class="k">Pending payouts</div><div class="v">{st['pending_grains']/1e8:.6f} XSL</div></div>
 <div class="card"><div class="k">Shares</div><div class="v">{st['shares_total']}</div></div>
 </div>
-<div class="card"><div class="k">Pool address</div><div style="margin-top:6px"><code>{st['address']}</code></div>
+<div class="card"><div class="k">Pool address</div><div style="margin-top:6px"><code>{html.escape(st['address'])}</code></div>
 <div class="k" style="margin-top:10px">Miner download (Linux x86_64, patched for pool shares)</div>
 <div style="margin-top:4px"><a href="miner" style="color:#58a6ff">scruple-pool-miner-linux-x86_64.tar.gz</a></div>
 <div class="k" style="margin-top:10px">Miner command (use a fixed `--to` address, not `--wallet`)</div>
-<div style="margin-top:4px"><code>./scruple mine --network mainnet --rpc http://{PUBLIC_HOST}:8080 --to &lt;YOUR_XSL_ADDRESS&gt; --threads N --full-mem</code></div></div>
+<div style="margin-top:4px"><code>./scruple mine --network mainnet --data-dir data --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads N --full-mem</code></div></div>
 <h2>Recent blocks</h2><table><tr><th>Height</th><th>Hash</th><th>Credited</th><th>Time</th></tr>{rows or '<tr><td colspan=4>No blocks yet</td></tr>'}</table>
 <h2>Miners</h2><table><tr><th>Address</th><th>Shares</th><th>Est. H/s</th><th>Last seen</th></tr>{miners or '<tr><td colspan=4>No miners yet</td></tr>'}</table>
 <h2>Recent payouts</h2><table><tr><th>Address</th><th>XSL</th><th>Txid</th><th>Time</th></tr>{pays or '<tr><td colspan=4>No payouts yet</td></tr>'}</table>
-<div class="sub">Node: <code>{PUBLIC_HOST}:18333</code> · RPC: <code>http://{PUBLIC_HOST}:8080</code></div>
-</div></body></html>"""
+<div class="sub">Pool endpoint: <code>https://pool.argonpool.com:80</code></div>
+</div><script src="https://argonpool.com/rail.js" defer></script></body></html>"""
+
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer with a hard cap on concurrent worker threads."""
+
+    max_workers = 64
+
+    def __init__(self, *args, **kwargs):
+        self._slots = threading.BoundedSemaphore(self.max_workers)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            request.close()
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+class TLSThreadingHTTPServer(BoundedThreadingHTTPServer):
+    """TLS terminated on the accepted socket, never on the listening socket.
+
+    Wrapping the listening socket makes a single bad handshake part of
+    get_request(); a non-OSError there can kill serve_forever() and leave the
+    socket in LISTEN with a growing backlog while plain HTTP stays alive.
+    """
+
+    ssl_context = None
+
+    def get_request(self):
+        # Accept raw sockets in the listener thread. TLS handshakes run in the
+        # worker threads so one stalled client cannot block accept().
+        sock, addr = self.socket.accept()
+        return sock, addr
+
+    def finish_request(self, request, client_address):
+        try:
+            request.settimeout(10)
+            tls_sock = self.ssl_context.wrap_socket(request, server_side=True)
+            tls_sock.settimeout(20)
+        except Exception as e:
+            try:
+                request.close()
+            except Exception:
+                pass
+            raise OSError(f"TLS handshake failed: {e}")
+        super().finish_request(tls_sock, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "xslpool/0.1"
+    timeout = 15
+
+    def _client_ip(self):
+        peer = self.client_address[0]
+        if peer in TRUSTED_PROXIES:
+            forwarded = self.headers.get("X-Real-IP") or self.headers.get("X-Forwarded-For")
+            if forwarded:
+                candidate = forwarded.split(",", 1)[0].strip()
+                if candidate:
+                    return candidate
+        return peer
+
+    def _admin_ok(self):
+        if not ADMIN_TOKEN:
+            return False
+        supplied = self.headers.get("X-Admin-Token", "")
+        return secrets.compare_digest(supplied, ADMIN_TOKEN)
 
     def log_message(self, fmt, *args):
         pass
@@ -1017,7 +1328,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if not rate_ok(self.client_address[0]):
+        if not rate_ok(self._client_ip()):
             return self._send(429, '{"ok":false,"error":"rate limited"}')
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
@@ -1027,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path in ("/admin", "/admin/"):
-            if self.client_address[0] not in ("127.0.0.1", "::1"):
+            if not self._admin_ok():
                 return self._send(404, '{"ok":false,"error":"not found"}')
             return self._send(200, dashboard_html(stats_json()), "text/html; charset=utf-8")
         if path == "/api/stats":
@@ -1047,32 +1358,31 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, '{"ok":true}')
         if path == "/miner-windows":
             if os.path.exists(MINER_WIN_ZIP):
-                with open(MINER_WIN_ZIP, "rb") as f:
-                    data = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")
                 self.send_header("Content-Disposition", 'attachment; filename="scruple-pool-miner-windows-x86_64.zip"')
-                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Length", str(os.path.getsize(MINER_WIN_ZIP)))
                 self.end_headers()
-                self.wfile.write(data)
+                with open(MINER_WIN_ZIP, "rb") as f:
+                    shutil.copyfileobj(f, self.wfile)
                 return
             return self._send(404, '{"ok":false,"error":"windows miner zip missing"}')
-        if path.startswith("/miner"):
+        if path == "/miner":
             if os.path.exists(MINER_TAR):
-                with open(MINER_TAR, "rb") as f:
-                    data = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/gzip")
                 self.send_header("Content-Disposition", 'attachment; filename="scruple-pool-miner-linux-x86_64.tar.gz"')
-                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Length", str(os.path.getsize(MINER_TAR)))
                 self.end_headers()
-                self.wfile.write(data)
+                with open(MINER_TAR, "rb") as f:
+                    shutil.copyfileobj(f, self.wfile)
                 return
             return self._send(404, '{"ok":false,"error":"miner tarball missing"}')
         return self._send(404, '{"ok":false,"error":"not found"}')
 
     def do_POST(self):
-        if not rate_ok(self.client_address[0]):
+        ip = self._client_ip()
+        if not rate_ok(ip):
             return self._send(429, '{"ok":false,"error":"rate limited"}')
         try:
             n = int(self.headers.get("Content-Length", "0"))
@@ -1089,9 +1399,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, json.dumps({"ok": False, "error": f"bad json: {e}"}))
         try:
             if method == "get_block_template":
-                res = handle_get_template(params, self.client_address[0])
+                res = handle_get_template(params, ip)
             elif method == "submit_block":
-                res = handle_submit_block(params, self.client_address[0])
+                res = handle_submit_block(params, ip)
             elif method == "info":
                 res = node_rpc("info", {})
             else:
@@ -1117,16 +1427,26 @@ def main():
     threading.Thread(target=payout_thread, daemon=True).start()
     threading.Thread(target=payout_confirm_thread, daemon=True).start()
     threading.Thread(target=history_thread, daemon=True).start()
-    ThreadingHTTPServer.request_queue_size = 128
-    srv = ThreadingHTTPServer(LISTEN, Handler)
+    BoundedThreadingHTTPServer.request_queue_size = 128
+    srv = BoundedThreadingHTTPServer(LISTEN, Handler)
     srv.daemon_threads = True
     if TLS_CERT and TLS_KEY and TLS_PORT:
-        tls_srv = ThreadingHTTPServer((LISTEN[0], TLS_PORT), Handler)
+        tls_srv = TLSThreadingHTTPServer((LISTEN[0], TLS_PORT), Handler)
         tls_srv.daemon_threads = True
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(TLS_CERT, TLS_KEY)
-        tls_srv.socket = ctx.wrap_socket(tls_srv.socket, server_side=True)
-        threading.Thread(target=tls_srv.serve_forever, daemon=True).start()
+        tls_srv.ssl_context = ctx
+
+        def serve_tls():
+            while True:
+                try:
+                    tls_srv.serve_forever(poll_interval=0.5)
+                    return
+                except Exception:
+                    log.exception("TLS listener stopped; restarting")
+                    time.sleep(1)
+
+        threading.Thread(target=serve_tls, daemon=True).start()
         log.info("TLS listener on %s:%s", LISTEN[0], TLS_PORT)
     srv.serve_forever()
 

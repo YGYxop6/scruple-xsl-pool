@@ -61,9 +61,11 @@ sudo editor /etc/xsl-pool.env
 ```
 
 Set `XSL_POOL_ADDRESS`, paths, `XSL_LISTEN_HOST`, TLS paths and the miner
-package paths if you want the download endpoints. If the pool binds 80/443 as
-the unprivileged user, use the `AmbientCapabilities=CAP_NET_BIND_SERVICE` from
-the example unit.
+package paths if you want the download endpoints. Keep `XSL_LISTEN_HOST` on
+`127.0.0.1` when nginx is in front. Set a long random `XSL_ADMIN_TOKEN`; without
+it `/admin` returns 404. Add your nginx host to `XSL_TRUSTED_PROXIES` so the
+pool can see real client IPs. If the pool binds 80/443 as the unprivileged user,
+use the `AmbientCapabilities=CAP_NET_BIND_SERVICE` from the example unit.
 
 Run:
 
@@ -99,7 +101,8 @@ with `pool/nginx/xsl-pool.conf.example`.
 ```bash
 sudo ufw allow 22/tcp
 sudo ufw allow 443/tcp   # or 80 if TLS is on 80
-sudo ufw allow 8080/tcp  # only if plain miners still need it
+# Do NOT open 8080 publicly. If nginx is on another host, allow 8080 only from
+# that proxy IP, for example: sudo ufw allow from 203.0.113.10 to any port 8080 proto tcp
 sudo ufw enable
 sudo apt install fail2ban
 ```
@@ -140,6 +143,9 @@ Then check the public pages and the language switch.
 - Keep the wallet passphrase and node cookie off the web root.
 - Run the pool as an unprivileged user.
 - Use TLS for miners; close plain 8080 when old clients are gone.
+- Keep `XSL_LISTEN_HOST=127.0.0.1` behind nginx and allow 8080 only from the
+  proxy IP if nginx is remote.
 - Use a dedicated user, a firewall and fail2ban.
+- Set `XSL_ADMIN_TOKEN`; never expose `/admin` through the public site.
 - Back up the wallet, passphrase and database.
 - Review `SECURITY.md`.

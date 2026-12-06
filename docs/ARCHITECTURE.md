@@ -38,8 +38,8 @@ target (network target x256), and only forwards consensus-valid blocks to the
 node. A mismatched target is rejected before any share is recorded.
 
 The HTTP JSON-RPC endpoint is a whitelist: `get_block_template`, `submit_block`
-and `info`. It is not a generic pass-through to the node RPC. `/admin` is
-localhost-only.
+and `info`. It is not a generic pass-through to the node RPC. `/admin` requires
+`XSL_ADMIN_TOKEN` and an `X-Admin-Token` header; it is never proxied publicly.
 
 ## Accounting
 
@@ -59,6 +59,7 @@ localhost-only.
 A thread runs every hour. The next check is persisted in `meta`, so a restart
 keeps the countdown and does not trigger an immediate payout. At the check it
 reads only `credits` whose `mature_height` (block height + 24) has been reached,
+selects the oldest credits until the global `spendable - reserve` budget is used,
 groups them by address, splits into batches of at most
 `XSL_PAYOUT_MAX_ADDRESSES` addresses, creates a `payout_runs` row per batch, and
 assigns the selected credits to that run. It broadcasts one multi-recipient

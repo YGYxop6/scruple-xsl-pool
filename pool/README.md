@@ -92,5 +92,6 @@ Back up `pool.db` together with the wallet; it contains accounting, not keys.
 - Every share's header `target_bits` must equal the cached template target; the
   pool rejects mismatches. Do not compute work from the miner-supplied header.
 - The JSON-RPC pass-through is whitelisted to `get_block_template`,
-  `submit_block` and `info`; `/admin` is localhost-only.
+  `submit_block` and `info`; `/admin` requires `XSL_ADMIN_TOKEN` and is never
+  proxied by the public site.
 - The pool wallet is hot. Treat the host as a wallet host.

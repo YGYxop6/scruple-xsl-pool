@@ -1,7 +1,7 @@
 [Unit]
 Description=Scruple XSL PPLNS pool
-After=network-online.target xsl-node.service
-Requires=xsl-node.service
+After=network-online.target scruple-node.service
+Requires=scruple-node.service
 Wants=network-online.target
 
 [Service]
@@ -12,7 +12,8 @@ WorkingDirectory=/opt/xsl-pool
 EnvironmentFile=/etc/xsl-pool.env
 ExecStart=/usr/bin/python3 /opt/xsl-pool/pool.py
 Restart=always
-RestartSec=3
+RestartSec=5
+MemoryMax=1G
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
@@ -28,6 +29,9 @@ ProtectControlGroups=true
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 LimitNOFILE=65536
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=xsl-pool
 
 [Install]
 WantedBy=multi-user.target

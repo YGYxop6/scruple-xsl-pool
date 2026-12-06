@@ -104,6 +104,14 @@
   .pill.live i{width:6px;height:6px;border-radius:50%;background:var(--g);animation:blink 1.6s infinite}
   @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
   .stamp{color:var(--faint);font-size:11px;margin-left:10px;font-variant-numeric:tabular-nums}
+  .badge{display:inline-block;padding:1px 7px;border:1px solid var(--line2);border-radius:999px;
+         color:var(--dim);font-size:10px;line-height:1.5;white-space:nowrap}
+  .badge.canonical{color:var(--g);border-color:rgba(125,251,161,.35);background:rgba(125,251,161,.06)}
+  .badge.mature{color:var(--g);border-color:rgba(125,251,161,.35);background:rgba(125,251,161,.06)}
+  .badge.progress{color:#e8c77a;border-color:rgba(232,199,122,.35);background:rgba(232,199,122,.06)}
+  .badge.new{color:#8ec5ff;border-color:rgba(142,197,255,.35);background:rgba(142,197,255,.06)}
+  .badge.orphan{color:#ff9f9f;border-color:rgba(255,110,110,.4);background:rgba(255,80,80,.07)}
+  .badge.unknown{color:var(--faint);background:rgba(255,255,255,.02)}
   #rows tr.new td{animation:flash 1.8s ease-out}
   @keyframes flash{0%{background:#173322;color:#d8ffe4}100%{background:transparent}}
 
@@ -449,7 +457,7 @@
   <div class="card">
     <div class="label">BLOCKS</div>
     <h2>Recent blocks <span class="right">Pool total <b id="x-blocks2">–</b></span></h2>
-    <div class="tbl"><table><thead><tr><th>Height</th><th>Time</th><th>Hash</th><th>Credited</th></tr></thead><tbody id="x-block-rows"><tr><td colspan="4">Loading…</td></tr></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Height</th><th>Time</th><th>Hash</th><th>Maturity</th><th>Credited</th></tr></thead><tbody id="x-block-rows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
   </div>
 
   <div class="card">
@@ -465,7 +473,7 @@
 </div>
 
 <script src="/rail-mini.js"></script>
-<script src="/xsl3.js?v=5" defer></script>
+<script src="/xsl3.js?v=7" defer></script>
 <script src="/xsl-chart.js?v=8" defer></script>
 <script src="/liquid.js" defer></script>
 </body>
