@@ -20,7 +20,11 @@ git clone --depth 1 --branch "$VERSION" https://github.com/scruple-money/scruple
 cd "$SRC"
 git apply "$ROOT/patches/0001-pool-share-target.patch" \
           "$ROOT/patches/0002-xsl-verify.patch" \
-          "$ROOT/patches/0003-tls-rpc.patch"
+          "$ROOT/patches/0003-tls-rpc.patch" || {
+  for p in "$ROOT"/patches/*.patch; do
+    patch -p1 --batch --forward < "$p"
+  done
+}
 
 # Fetch crates first so the randomx-rs source exists in the cargo registry.
 cargo fetch

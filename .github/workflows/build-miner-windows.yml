@@ -1,0 +1,21 @@
+name: build-miner-windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 zip
+      - name: Build patched Windows miner
+        run: bash miner/build-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scruple-pool-miner-windows
+          path: miner/dist/scruple-pool-miner-windows-x86_64.zip

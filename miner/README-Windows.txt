@@ -1,7 +1,7 @@
 Scruple (XSL) pool miner — Windows x86_64
 ==========================================
 
-Build: Scruple v0.0.1 + pool share patch + TLS RPC + LTO optimized (generic x86-64)
+Build: Scruple v0.0.2 + pool share patch + TLS RPC + LTO optimized (generic x86-64)
 Files: scruple.exe, libstdc++-6.dll, libgcc_s_seh-1.dll, data\.cookie, start-pool-miner.bat
 
 Easiest run (auto-detects CPU topology and enables full-memory):
@@ -14,7 +14,7 @@ Manual run from THIS folder (PowerShell or CMD):
 
 Replace <YOUR_XSL_ADDRESS> with your own xsl1... payout address.
 
-- Threads auto: 4C/8T -> 6, 6C/8C -> 8, larger CPUs -> physical cores. Pass a second argument to override.
+- Threads auto: uses all logical processors (NUMBER_OF_PROCESSORS); pass a second argument to override.
 - --full-mem needs about 2 GB free RAM. If low on RAM, omit it (slower).
 - Always use --data-dir data; the miner requires data\.cookie.
 - Do NOT use --wallet; it rotates the payout address after every block and splits your account.
