@@ -1,7 +1,7 @@
 Scruple (XSL) pool miner — Windows x86_64
 ==========================================
 
-Build: Scruple v0.0.2 + pool share patch + TLS RPC + LTO optimized (generic x86-64)
+Build: Scruple v0.0.4 + pool share patch + TLS RPC + LTO optimized (generic x86-64)
 Files: scruple.exe, libstdc++-6.dll, libgcc_s_seh-1.dll, data\.cookie, start-pool-miner.bat
 
 Easiest run (auto-detects CPU topology and enables full-memory):

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="${SCRUPLE_VERSION:-v0.0.2}"
+VERSION="${SCRUPLE_VERSION:-v0.0.4}"
 WORK="${WORK_DIR:-$ROOT/.build-linux}"
 DIST="${DIST_DIR:-$ROOT/dist/linux}"
 SRC="$WORK/scruple"

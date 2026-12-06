@@ -1,7 +1,7 @@
 Scruple (XSL) pool miner — Linux x86_64
 =======================================
 
-Build: Scruple v0.0.2 + pool share patch (share_target_hex + submit address)
+Build: Scruple v0.0.4 + pool share patch (share_target_hex + submit address)
 Files: scruple, data/.cookie, README.txt, start-pool-miner.sh
 
 Run from THIS folder:
