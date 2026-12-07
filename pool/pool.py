@@ -133,7 +133,12 @@ def valid_addr(a):
     return _valid_bech32m(a)
 FEE_PERCENT = 1.0
 SHARE_MULTIPLIER = 256
-PPLNS_WINDOW_SECS = 6 * 3600
+PPLNS_WINDOW_SECS = 2 * 3600
+# How long a miner stays listed in the table after their last share.
+MINER_LIST_WINDOW_SECS = 6 * 3600
+ONLINE_WINDOW_SECS = 30 * 60          # "online" = submitted at least one share in this window
+MINER_TABLE_LIMIT = 200               # rows returned for the miner table (client paginates)
+RECENT_BLOCKS_LIMIT = 120             # rows returned for the block table (client paginates)
 PAYOUT_INTERVAL_SECS = 3600
 PAYOUT_NEXT_TS = 0.0
 MIN_PAYOUT_GRAINS = 1_000_000          # 0.01 XSL
@@ -142,6 +147,24 @@ MAX_PAYOUT_ADDRESSES = int(os.environ.get("XSL_PAYOUT_MAX_ADDRESSES", "100"))
 PAYOUT_CONFIRM_BLOCKS = int(os.environ.get("XSL_PAYOUT_CONFIRM_BLOCKS", "6"))
 BLOCK_REWARD_GRAINS = 100_000_000      # 1 XSL
 LISTEN = (os.environ.get("XSL_LISTEN_HOST", "0.0.0.0"), int(os.environ.get("XSL_LISTEN_PORT", "8080")))
+DL_LAST = {}
+DL_LOCK = threading.Lock()
+DL_COOLDOWN_SECS = 20
+STATS_MEMO = {"t": 0.0, "body": None}
+
+
+def dl_ok(ip):
+    now = time.time()
+    with DL_LOCK:
+        last = DL_LAST.get(ip, 0.0)
+        if now - last < DL_COOLDOWN_SECS:
+            return False
+        DL_LAST[ip] = now
+        if len(DL_LAST) > 4096:
+            cutoff = now - 600
+            for k in [k for k, v in DL_LAST.items() if v < cutoff]:
+                DL_LAST.pop(k, None)
+        return True
 
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 logging.basicConfig(
@@ -184,6 +207,7 @@ def init_db():
                 shares INTEGER NOT NULL DEFAULT 0,
                 work REAL NOT NULL DEFAULT 0
             );
+            CREATE INDEX IF NOT EXISTS idx_miners_last_seen ON miners(last_seen);
             CREATE TABLE IF NOT EXISTS blocks(
                 height INTEGER PRIMARY KEY,
                 hash TEXT NOT NULL,
@@ -230,6 +254,15 @@ def init_db():
             CREATE TABLE IF NOT EXISTS meta(
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS pending_credits(
+                height INTEGER PRIMARY KEY,
+                hash TEXT,
+                finder TEXT,
+                block_id TEXT,
+                block_ts INTEGER,
+                error TEXT,
+                ts INTEGER
             );
             CREATE TABLE IF NOT EXISTS hashrate_history(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -421,40 +454,157 @@ def record_share(addr, height, work, hash_hex, is_block=False, ip=None):
     return inserted
 
 
-def credit_block(height, block_hash, finder, block_id=None):
-    now = int(time.time())
+def credit_block(height, block_hash, finder, block_id=None, block_ts=None):
+    now = int(block_ts) if block_ts else int(time.time())
     pool_fee = int(BLOCK_REWARD_GRAINS * FEE_PERCENT / 100.0)
     distributable = BLOCK_REWARD_GRAINS - pool_fee
     with DB_LOCK, db() as c:
         if c.execute("SELECT 1 FROM blocks WHERE height=?", (height,)).fetchone():
             return False
         rows = c.execute(
-            "SELECT address, SUM(work) AS w FROM shares WHERE ts>=? GROUP BY address",
-            (now - PPLNS_WINDOW_SECS,),
+            "SELECT address, SUM(work) AS w FROM shares WHERE ts>=? AND ts<=? GROUP BY address",
+            (now - PPLNS_WINDOW_SECS, now),
         ).fetchall()
         total = sum(r["w"] or 0.0 for r in rows)
         credited = 0
         if total > 0:
+            # Largest-remainder split so the credited grains sum to exactly
+            # `distributable`; plain int() truncation loses a few grains per block.
+            splits = []
+            acc = 0
             for r in rows:
-                credit = int(distributable * (r["w"] or 0.0) / total)
+                exact = distributable * (r["w"] or 0.0) / total
+                base = int(exact)
+                splits.append([r["address"], base, exact - base])
+                acc += base
+            remainder = distributable - acc
+            if remainder > 0:
+                splits.sort(key=lambda s: s[2], reverse=True)
+                for i in range(min(remainder, len(splits))):
+                    splits[i][1] += 1
+            for address, credit, _frac in splits:
                 if credit > 0:
                     c.execute(
                         "INSERT INTO balances(address, grains) VALUES(?,?) "
                         "ON CONFLICT(address) DO UPDATE SET grains=grains+excluded.grains",
-                        (r["address"], credit),
+                        (address, credit),
                     )
                     c.execute(
                         "INSERT INTO credits(address, grains, block_height, mature_height, ts, paid) "
                         "VALUES(?,?,?,?,?,0)",
-                        (r["address"], credit, int(height), int(height) + 24, now),
+                        (address, credit, int(height), int(height) + 24, now),
                     )
                     credited += credit
+        if credited != distributable and total > 0:
+            log.warning("block %s credited %s of %s distributable grains", height, credited, distributable)
         c.execute(
             "INSERT INTO blocks(height, hash, block_id, finder, ts, reward, credited) VALUES(?,?,?,?,?,?,?)",
             (height, block_hash, block_id, finder, now, BLOCK_REWARD_GRAINS, credited),
         )
     log.info("block %s credited %s grains to %s miners (finder %s)", height, credited, len(rows) if total > 0 else 0, finder)
     return True
+
+
+# ---------------------------------------------------------------------------
+# Chain reconciliation: never lose a block the node accepted
+# ---------------------------------------------------------------------------
+RECONCILE_INTERVAL_SECS = 300
+RECONCILE_SAFETY_BLOCKS = 3
+RECONCILE_MAX_PER_RUN = 60
+
+POOL_ADDR_HEX = POOL_ADDRESS.split(":", 1)[1].lower() if ":" in POOL_ADDRESS else ""
+
+
+def _pool_coinbase_in(raw_hex):
+    """True when the coinbase region of this raw block pays POOL_ADDRESS.
+
+    Only the start of the block (80-byte header + first tx) is inspected: an
+    ordinary tx paying the pool address later in the block must never be
+    mistaken for a block this pool found.
+    """
+    if not raw_hex or not POOL_ADDR_HEX:
+        return False
+    return POOL_ADDR_HEX in raw_hex[160:160 + 2400].lower()
+
+
+def queue_pending_credit(height, block_hash, finder, block_id, error):
+    try:
+        ts = int(time.time())
+        with DB_LOCK, db() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO pending_credits(height, hash, finder, block_id, block_ts, error, ts) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (int(height), block_hash, finder, block_id, ts, str(error)[:300], ts),
+            )
+        log.warning("queued pending credit for block %s", height)
+    except Exception as e:
+        log.exception("failed to queue pending credit for block %s: %s", height, e)
+
+
+def reconcile_pending_credits():
+    with DB_LOCK, db() as c:
+        rows = c.execute("SELECT height, hash, finder, block_id, block_ts FROM pending_credits").fetchall()
+    for r in rows:
+        h = int(r["height"])
+        try:
+            with DB_LOCK, db() as c:
+                done = c.execute("SELECT 1 FROM blocks WHERE height=?", (h,)).fetchone()
+            if not done:
+                credit_block(h, r["hash"], r["finder"] or POOL_ADDRESS, r["block_id"], block_ts=r["block_ts"])
+            with DB_LOCK, db() as c:
+                c.execute("DELETE FROM pending_credits WHERE height=?", (h,))
+            log.warning("reconciled pending credit for block %s", h)
+        except Exception as e:
+            log.exception("pending credit for block %s still failing: %s", h, e)
+
+
+def reconcile_blocks_once():
+    """Credit any pool block present on chain that is missing from the DB."""
+    tip = int(node_rpc("info", {}).get("height") or 0)
+    if tip <= 0:
+        return 0
+    last = get_meta("reconcile_height")
+    if last is None:
+        # First run after deploy: cover only the restart window, then set the
+        # baseline so historic gaps are never credited retroactively.
+        start, end = max(tip - RECONCILE_SAFETY_BLOCKS, 1), tip
+        log.info("reconcile baseline initialising at height %s", tip)
+    else:
+        start = max(int(last) - RECONCILE_SAFETY_BLOCKS, 1)
+        end = min(tip, start + RECONCILE_MAX_PER_RUN - 1)
+    credited = 0
+    for h in range(start, end + 1):
+        try:
+            blk = node_rpc("get_block", {"height": h})
+        except Exception as e:
+            log.warning("reconcile: get_block %s failed: %s", h, e)
+            return credited
+        if not blk or not _pool_coinbase_in(blk.get("raw_hex", "")):
+            continue
+        with DB_LOCK, db() as c:
+            if c.execute("SELECT 1 FROM blocks WHERE height=?", (h,)).fetchone():
+                continue
+        ts = int(blk.get("timestamp") or time.time())
+        try:
+            if credit_block(h, blk.get("hash", ""), POOL_ADDRESS, None, block_ts=ts):
+                credited += 1
+                log.warning("reconcile: credited missing pool block %s found on chain", h)
+        except Exception as e:
+            log.exception("reconcile: credit for block %s failed: %s", h, e)
+    set_meta("reconcile_height", end)
+    return credited
+
+
+def reconcile_thread():
+    while True:
+        try:
+            reconcile_pending_credits()
+            n = reconcile_blocks_once()
+            if n:
+                log.warning("reconcile credited %s block(s)", n)
+        except Exception as e:
+            log.exception("reconcile loop error: %s", e)
+        time.sleep(RECONCILE_INTERVAL_SECS)
 
 
 def migrate_credits():
@@ -492,7 +642,6 @@ def handle_get_template(params, ip=None):
     st = share_target_for(tpl["target_bits_u32"])
     tpl["share_target_hex"] = target_to_hex(st)
     tpl["pool"] = True
-    touch_miner(miner_addr, 0.0, False, ip)
     return tpl
 
 
@@ -541,8 +690,17 @@ def handle_submit_block(params, ip=None):
             record_share(miner_addr, height, work, hash_hex, False, ip)
             return {"block": False, "share": True, "height": height, "hash": hash_hex, "error": str(e)}
         h = res.get("height", height)
-        record_share(miner_addr, h, work, hash_hex, True, ip)
-        credit_block(h, hash_hex, miner_addr, block_id)
+        try:
+            record_share(miner_addr, h, work, hash_hex, True, ip)
+            credit_block(h, hash_hex, miner_addr, block_id)
+        except Exception as e:
+            # The node already accepted the block: it is on chain and the
+            # reward is in our wallet. Never let the credit vanish because the
+            # DB was locked or the process was interrupted mid-write; queue a
+            # marker the reconciler retries, and still report the block.
+            log.exception("block %s accepted by node but credit failed: %s", h, e)
+            queue_pending_credit(h, hash_hex, miner_addr, block_id, e)
+            return {"block": True, "height": h, "hash": hash_hex, "credited": False, "error": str(e)}
         return {"block": True, "height": h, "hash": hash_hex, "became_tip": res.get("became_tip", False)}
     if out.get("share"):
         record_share(miner_addr, height, work, hash_hex, False, ip)
@@ -895,7 +1053,7 @@ def miner_lookup(addr):
     now = int(time.time())
     with DB_LOCK, db() as c:
         m = c.execute(
-            "SELECT first_seen, last_seen, shares, work, last_ip FROM miners WHERE address=?",
+            "SELECT first_seen, last_seen, shares, work, last_ip FROM miners WHERE address=? AND shares>0",
             (addr,),
         ).fetchone()
         if not m:
@@ -1120,20 +1278,41 @@ def stats_json():
         miners_5m = c.execute(
             "SELECT COUNT(DISTINCT address) AS n FROM shares WHERE ts>=?", (now - 300,)
         ).fetchone()["n"]
-        miners_all = c.execute("SELECT COUNT(*) AS n FROM miners").fetchone()["n"]
+        miners_online = c.execute(
+            "SELECT COUNT(DISTINCT address) AS n FROM shares WHERE ts>=?",
+            (now - ONLINE_WINDOW_SECS,),
+        ).fetchone()["n"]
+        miners_all = c.execute("SELECT COUNT(*) AS n FROM miners WHERE shares>0").fetchone()["n"]
         shares_total = c.execute("SELECT COUNT(*) AS n FROM shares").fetchone()["n"]
         blocks_total = c.execute("SELECT COUNT(*) AS n FROM blocks").fetchone()["n"]
         pending = c.execute("SELECT COALESCE(SUM(grains),0) AS g FROM balances").fetchone()["g"]
         last_block = c.execute("SELECT height, hash, block_id, orphan, ts, credited FROM blocks ORDER BY height DESC LIMIT 1").fetchone()
         recent_blocks = [dict(r) for r in c.execute(
-            "SELECT height, hash, block_id, orphan, finder, ts, credited FROM blocks ORDER BY height DESC LIMIT 20"
+            "SELECT height, hash, block_id, orphan, finder, ts, credited FROM blocks "
+            "ORDER BY height DESC LIMIT ?", (RECENT_BLOCKS_LIMIT,)
         ).fetchall()]
         top = [dict(r) for r in c.execute(
-            "SELECT m.address, m.shares, m.work, m.last_seen, "
-            "COALESCE((SELECT SUM(s.work) FROM shares s WHERE s.address=m.address AND s.ts>=?),0) AS recent_work "
-            "FROM miners m ORDER BY m.last_seen DESC LIMIT 20",
-            (now - 600,),
+            "SELECT m.address, m.shares, m.work, m.last_seen, m.first_seen, "
+            "COALESCE((SELECT SUM(s.work) FROM shares s WHERE s.address=m.address AND s.ts>=?),0) AS recent_work, "
+            "COALESCE((SELECT SUM(s.work) FROM shares s WHERE s.address=m.address AND s.ts>=?),0) AS work_1h, "
+            "(SELECT MIN(s.ts) FROM shares s WHERE s.address=m.address AND s.ts>=?) AS first_1h, "
+            "COALESCE((SELECT SUM(s.work) FROM shares s WHERE s.address=m.address AND s.ts>=?),0) AS work_window "
+            "FROM miners m WHERE m.last_seen>=? AND m.shares>0",
+            (now - 600, now - 3600, now - 3600, now - PPLNS_WINDOW_SECS, now - MINER_LIST_WINDOW_SECS),
         ).fetchall()]
+        for m in top:
+            # Average over the miner's observed uptime inside the last hour, so a
+            # slow miner is not reported as 0 H/s between two shares.
+            first_1h = m.get("first_1h") or (now - 600)
+            span = max(600, min(3600, now - int(first_1h)))
+            hs = (m.get("work_1h") or 0.0) / span
+            if hs <= 0:
+                hs = (m.get("work_window") or 0.0) / PPLNS_WINDOW_SECS
+            m["hashrate_est"] = hs
+            m["online"] = int(m.get("last_seen") or 0) >= now - ONLINE_WINDOW_SECS
+        # Biggest miner first; the displayed column must be the sort key.
+        top.sort(key=lambda m: (m["hashrate_est"], int(m.get("last_seen") or 0)), reverse=True)
+        top = top[:MINER_TABLE_LIMIT]
         payouts = [dict(r) for r in c.execute(
             "SELECT address, grains, txid, ts FROM payouts ORDER BY id DESC LIMIT 20"
         ).fetchall()]
@@ -1158,6 +1337,8 @@ def stats_json():
         "address": POOL_ADDRESS,
         "hashrate_hs": hashrate,
         "miners_online_5m": miners_5m,
+        "miners_online_30m": miners_online,
+        "miners_online_window_min": ONLINE_WINDOW_SECS // 60,
         "miners_total": miners_all,
         "shares_total": shares_total,
         "blocks_total": blocks_total,
@@ -1196,7 +1377,7 @@ def dashboard_html(st):
     miners = ""
     for m in st["top_miners"]:
         a = html.escape(str(m.get("address") or ""))
-        miners += f"<tr><td>{a[:18]}…</td><td>{m['shares']}</td><td>{fmt_hs((m.get('recent_work') or 0)/600)}</td><td>{time.strftime('%H:%M', time.localtime(m['last_seen']))}</td></tr>"
+        miners += f"<tr><td>{a[:18]}…</td><td>{m['shares']}</td><td>{fmt_hs(m.get('hashrate_est') or 0)}</td><td>{time.strftime('%H:%M', time.localtime(m['last_seen']))}</td></tr>"
     pays = ""
     for p in st["payouts"]:
         a = html.escape(str(p.get("address") or ""))
@@ -1290,7 +1471,7 @@ class TLSThreadingHTTPServer(BoundedThreadingHTTPServer):
                 request.close()
             except Exception:
                 pass
-            raise OSError(f"TLS handshake failed: {e}")
+            return
         super().finish_request(tls_sock, client_address)
 
 
@@ -1342,7 +1523,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, '{"ok":false,"error":"not found"}')
             return self._send(200, dashboard_html(stats_json()), "text/html; charset=utf-8")
         if path == "/api/stats":
-            return self._send(200, json.dumps(stats_json(), ensure_ascii=False))
+            now_m = time.time()
+            if STATS_MEMO["body"] is not None and now_m - STATS_MEMO["t"] < 3.0:
+                return self._send(200, STATS_MEMO["body"])
+            body = json.dumps(stats_json(), ensure_ascii=False)
+            STATS_MEMO["body"], STATS_MEMO["t"] = body, now_m
+            return self._send(200, body)
         if path == "/api/history":
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, json.dumps(history_json((qs.get("hours") or ["24"])[0]), ensure_ascii=False))
@@ -1356,6 +1542,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"ok": True, "found": True, **data}, ensure_ascii=False))
         if path in ("/health", "/healthz"):
             return self._send(200, '{"ok":true}')
+        if path in ("/miner", "/miner-windows") and not dl_ok(self._client_ip()):
+            return self._send(429, '{"ok":false,"error":"too many downloads, retry in 20s"}')
         if path == "/miner-windows":
             if os.path.exists(MINER_WIN_ZIP):
                 self.send_response(200)
@@ -1427,6 +1615,7 @@ def main():
     threading.Thread(target=payout_thread, daemon=True).start()
     threading.Thread(target=payout_confirm_thread, daemon=True).start()
     threading.Thread(target=history_thread, daemon=True).start()
+    threading.Thread(target=reconcile_thread, daemon=True).start()
     BoundedThreadingHTTPServer.request_queue_size = 128
     srv = BoundedThreadingHTTPServer(LISTEN, Handler)
     srv.daemon_threads = True
