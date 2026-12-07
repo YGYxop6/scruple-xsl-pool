@@ -14,14 +14,16 @@ Manual run from THIS folder (PowerShell or CMD):
 
 Replace <YOUR_XSL_ADDRESS> with your own xsl1... payout address.
 
-- Threads auto: uses all logical processors (NUMBER_OF_PROCESSORS); pass a second argument to override.
+- Threads auto: the launcher uses ALL logical processors by default, which is
+  ~20-30% faster than physical cores only on SMT chips. Pass a second argument
+  to override, e.g.  start-pool-miner.bat xsl1:... 12
 - --full-mem needs about 2 GB free RAM. If low on RAM, omit it (slower).
 - Always use --data-dir data; the miner requires data\.cookie.
 - Do NOT use --wallet; it rotates the payout address after every block and splits your account.
 - Keep scruple.exe, BOTH DLLs, start-pool-miner.bat and data\.cookie in the same folder. data\.cookie is a dummy token; the public pool ignores it, but the miner requires the file.
 - If SmartScreen warns, choose "More info" -> "Run anyway"; this is the same source as the official GitHub repo with the pool patch.
 
-Pool: 1% fee, PPLNS 6h, hourly payout check, 24-block maturity (~2h). Immature balances are skipped and retried next hour.
+Pool: 1% fee, PPLNS 2h window, hourly payout check, 24-block maturity (~2h). Immature balances are skipped and retried next hour.
 
 Source: https://github.com/scruple-money/scruple
 Pool patches / build scripts: https://github.com/YGYxop6/scruple-xsl-pool
