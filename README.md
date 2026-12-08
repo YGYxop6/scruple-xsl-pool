@@ -7,6 +7,24 @@ Self-hosted **Scruple (XSL)** PPLNS mining pool, pool-patched miner builds for L
 
 Live deployment: https://argonpool.com/xsl/
 
+## Quick start
+
+XSL is RandomX — CPU only. Mine straight to this pool:
+
+**Linux**
+
+```bash
+mkdir xsl-miner && cd xsl-miner
+curl -fsSLo miner.tar.gz https://argonpool.com/xsl/miner
+tar -xzf miner.tar.gz
+chmod +x scruple start-pool-miner.sh
+./start-pool-miner.sh <YOUR_XSL_ADDRESS>
+```
+
+**Windows** — download <https://argonpool.com/xsl/miner-windows>, unzip, put your address into `start-pool-miner.bat`, run it.
+
+Prebuilt binaries are also attached to [Releases](https://github.com/YGYxop6/scruple-xsl-pool/releases). Pool endpoint: `pool.argonpool.com:80` (TLS). Always pass `--to <address>`, never `--wallet`.
+
 ## What is in this repo
 
 | Path | What it is |
