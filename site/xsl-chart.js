@@ -1,6 +1,7 @@
 (() => {
   const EN = (document.documentElement.lang || 'zh').toLowerCase().startsWith('en');
   const LOCALE = EN ? 'en-US' : 'zh-CN';
+  const DISPLAY_TZ = 'UTC';
   const $ = (id) => document.getElementById(id);
   const host = $('x-chart');
   if (!host) return;
@@ -9,6 +10,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const MAX_POINTS = 320;
   let points = [];
+  let poolLive = 0;
 
   const fmtHs = (v) => {
     v = Number(v) || 0;
@@ -24,7 +26,7 @@
     return String(Math.round(v));
   };
   const hm = (t) => new Date(t * 1000).toLocaleTimeString(LOCALE, {
-    hour: '2-digit', minute: '2-digit', hour12: false
+    timeZone: DISPLAY_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -57,6 +59,8 @@
 
   window.addEventListener('xsl:stats', (e) => {
     const d = e.detail || {};
+    poolLive = Number(d.hashrate_5m) || 0;
+
     const now = Math.floor(Date.now() / 1000);
     const p = {
       t: now,
@@ -74,6 +78,13 @@
   });
 
   function draw() {
+    // 手机：图表固定 1000px 宽、容器横向滑动看历史；桌面端不变
+    const pxW = Math.round(host.clientWidth || 1000);
+    const scrollMode = pxW < 560;
+    let scroller = host.querySelector('.chart-scroll');
+    const prevLeft = scroller ? scroller.scrollLeft : 0;
+    const prevAtEnd = !scroller || (scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 24);
+
     host.querySelectorAll('svg').forEach((n) => n.remove());
     const oldEmpty = host.querySelector('.chart-empty');
     if (oldEmpty) oldEmpty.remove();
@@ -135,6 +146,7 @@
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     svg.setAttribute('preserveAspectRatio', 'none');
+    if (scrollMode) { svg.style.width = W + 'px'; svg.style.maxWidth = 'none'; svg.style.height = '100%'; }
 
     const defs = document.createElementNS(NS, 'defs');
     const grad = document.createElementNS(NS, 'linearGradient');
@@ -147,18 +159,20 @@
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#101114'); s2.setAttribute('stop-opacity', '0');
     grad.append(s1, s2); defs.appendChild(grad); svg.appendChild(defs);
 
-    const unit = document.createElementNS(NS, 'text');
-    unit.setAttribute('x', 4); unit.setAttribute('y', 11); unit.setAttribute('class', 'axis');
-    unit.textContent = 'H/s';
-    svg.appendChild(unit);
+    if (!scrollMode) {
+      const unit = document.createElementNS(NS, 'text');
+      unit.setAttribute('x', 4); unit.setAttribute('y', 11); unit.setAttribute('class', 'axis');
+      unit.textContent = 'H/s';
+      svg.appendChild(unit);
 
-    if (showPool) {
-      const unit2 = document.createElementNS(NS, 'text');
-      unit2.setAttribute('x', W - 4); unit2.setAttribute('y', 11);
-      unit2.setAttribute('text-anchor', 'end');
-      unit2.setAttribute('class', 'axis pool');
-      unit2.textContent = 'H/s';
-      svg.appendChild(unit2);
+      if (showPool) {
+        const unit2 = document.createElementNS(NS, 'text');
+        unit2.setAttribute('x', W - 4); unit2.setAttribute('y', 11);
+        unit2.setAttribute('text-anchor', 'end');
+        unit2.setAttribute('class', 'axis pool');
+        unit2.textContent = 'H/s';
+        svg.appendChild(unit2);
+      }
     }
 
     for (let i = 0; i <= 3; i++) {
@@ -169,17 +183,19 @@
       ln.setAttribute('y1', y); ln.setAttribute('y2', y); ln.setAttribute('class', 'grid');
       svg.appendChild(ln);
 
-      const tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 4); tx.setAttribute('y', y + 3); tx.setAttribute('class', 'axis');
-      tx.textContent = fmtAxis(yMin + (yMax - yMin) * f);
-      svg.appendChild(tx);
+      if (!scrollMode) {
+        const tx = document.createElementNS(NS, 'text');
+        tx.setAttribute('x', 4); tx.setAttribute('y', y + 3); tx.setAttribute('class', 'axis');
+        tx.textContent = fmtAxis(yMin + (yMax - yMin) * f);
+        svg.appendChild(tx);
 
-      if (showPool) {
-        const tx2 = document.createElementNS(NS, 'text');
-        tx2.setAttribute('x', W - 4); tx2.setAttribute('y', y + 3);
-        tx2.setAttribute('text-anchor', 'end'); tx2.setAttribute('class', 'axis pool');
-        tx2.textContent = fmtAxis(pyMin + (pyMax - pyMin) * f);
-        svg.appendChild(tx2);
+        if (showPool) {
+          const tx2 = document.createElementNS(NS, 'text');
+          tx2.setAttribute('x', W - 4); tx2.setAttribute('y', y + 3);
+          tx2.setAttribute('text-anchor', 'end'); tx2.setAttribute('class', 'axis pool');
+          tx2.textContent = fmtAxis(pyMin + (pyMax - pyMin) * f);
+          svg.appendChild(tx2);
+        }
       }
     }
 
@@ -240,8 +256,9 @@
     hdot.setAttribute('r', 3); hdot.setAttribute('class', 'dot');
     svg.append(cross, hdot);
 
-    for (let i = 0; i <= 4; i++) {
-      const t = t0 + (t1 - t0) * i / 4;
+    const XT = scrollMode ? 8 : 4;
+    for (let i = 0; i <= XT; i++) {
+      const t = t0 + (t1 - t0) * i / XT;
       const tx = document.createElementNS(NS, 'text');
       tx.setAttribute('x', Math.min(W - 70, Math.max(padL, x(t))));
       tx.setAttribute('y', H - 6); tx.setAttribute('class', 'axis');
@@ -272,6 +289,7 @@
         // Pin the tooltip inside the plot area: keep the left/right axis labels visible
         // and keep it on the opposite side from the hovered point so the latest line is not covered.
         const hostW = host.clientWidth || 1;
+        const scOff = scroller ? scroller.scrollLeft : 0;
         const tipW = tip.offsetWidth || 170, tipH = tip.offsetHeight || 40;
         const padLpx = padL / W * hostW;
         const padRpx = padR / W * hostW;
@@ -279,6 +297,7 @@
         const maxCenter = hostW - padRpx - 12 - tipW / 2;
         const rightHalf = np[0] > W / 2;
         let lx = rightHalf ? minCenter : maxCenter;
+        if (scrollMode) lx = Math.max(8, Math.min(hostW - tipW - 8, np[0] - scOff));
         lx = Math.max(minCenter, Math.min(maxCenter, lx));
         tip.style.left = lx + 'px';
         tip.style.top = (tipH + 24) + 'px';
@@ -289,16 +308,53 @@
       cross.style.opacity = 0; hdot.style.opacity = 0;
     });
 
-    host.appendChild(svg);
+    if (!scrollMode) {
+      host.appendChild(svg);
+      host.querySelectorAll('.chart-scroll,.chart-y').forEach((n) => n.remove());
+    } else {
+      if (!scroller) {
+        scroller = document.createElement('div');
+        scroller.className = 'chart-scroll';
+        host.appendChild(scroller);
+      }
+      scroller.querySelectorAll('svg').forEach((n) => n.remove());
+      scroller.appendChild(svg);
+
+      // 两侧刻度做成固定浮层，滑动时始终可见
+      const ticks = [0, 1, 2, 3].map((i) => {
+        const f = i / 3;
+        return { y: Math.max(yFrac(f), 32), net: fmtAxis(yMin + (yMax - yMin) * f), pool: fmtAxis(pyMin + (pyMax - pyMin) * f) };
+      });
+      const side = (cls, unitTxt, key) => {
+        let el = host.querySelector('.chart-y.' + cls);
+        if (!el) { el = document.createElement('div'); el.className = 'chart-y ' + cls; host.appendChild(el); }
+        el.innerHTML = '<b>' + unitTxt + '</b>' + ticks.map((t) => '<i style="top:' + t.y.toFixed(1) + 'px">' + t[key] + '</i>').join('');
+      };
+      side('left', 'H/s', 'net');
+      if (showPool) side('right', 'H/s', 'pool');
+      else { const r = host.querySelector('.chart-y.right'); if (r) r.remove(); }
+
+      let tries = 0;
+      const applyPos = () => {
+        const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+        const target = prevAtEnd ? max : Math.min(prevLeft, max);
+        scroller.scrollLeft = target;
+        // CSS 还没生效时赋值会被忽略，重试到真正生效
+        if (Math.abs(scroller.scrollLeft - target) > 1 && tries++ < 24) setTimeout(applyPos, 60);
+      };
+      applyPos(); setTimeout(applyPos, 120); setTimeout(applyPos, 600);
+    }
 
     const nowEl = $('x-chart-net-now');
     if (nowEl) nowEl.textContent = fmtHs(series[series.length - 1].net);
+    const poolNowEl = $('x-chart-pool-now');
+    if (poolNowEl) poolNowEl.textContent = fmtHs(poolLive || series[series.length - 1].pool || 0);
 
     const legend = $('x-chart-legend');
     if (legend) {
       legend.innerHTML = '<span><i class="sw net"></i>' + (EN ? 'Network hashrate' : '全网算力') + '</span>' +
         (showPool ? '<span><i class="sw pool"></i>' + (EN ? 'Pool hashrate' : '池子算力') + '</span>' : '') +
-        '<span class="right" style="margin-left:auto;color:var(--faint)">' + (EN ? 'Last 24h' : '近 24 小时') + '</span>';
+        '<span class="right" style="margin-left:auto;color:var(--faint)">' + (EN ? (scrollMode ? 'Last 24h · swipe' : 'Last 24h') : (scrollMode ? '近 24 小时 · 左右滑动' : '近 24 小时')) + '</span>';
     }
   }
 

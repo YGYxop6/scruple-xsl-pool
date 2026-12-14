@@ -3,7 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.0.7 客户端，PPLNS、1% 手续费、每小时自动付款。">
+    <link rel="canonical" href="https://argonpool.com/xsl/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Argonpool">
+    <meta property="og:title" content="XSL · Scruple · Argonpool">
+    <meta property="og:description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.0.7 客户端，PPLNS、1% 手续费、每小时自动付款。">
+    <meta property="og:url" content="https://argonpool.com/xsl/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="XSL · Scruple · Argonpool">
+    <meta name="twitter:description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.0.7 客户端，PPLNS、1% 手续费、每小时自动付款。">
 <title>XSL · Scruple · argonpool.com</title>
+<link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261210">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261210">
+<link rel="manifest" href="/site.webmanifest?v=20261210">
+
 <style>
   :root{
     color-scheme:dark;
@@ -369,8 +385,8 @@
         </div>
         <div class="term-cmds"><button type="button">mine</button><button type="button">pool</button><button type="button">docs</button></div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem</div>
-          <div class="ln dim">[miner] connected · share diff 1/256 · PPLNS 1% · 每小时自动付款</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
+          <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · PPLNS 1% · 每小时自动付款</div>
         </div>
         <div class="term-line"><span class="ps1">xsl ~ ❯</span><input placeholder="输入命令…" disabled></div>
       </div>
@@ -398,7 +414,7 @@
 
   <div class="card chart-card">
     <div class="label">NETWORK</div>
-    <h2>全网算力 <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">近 24 小时 · 实测</span><span class="stamp" id="x-chart-stamp">实时</span></h2>
+    <h2>全网算力 <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">近 24 小时 · 实测（UTC）</span><span class="stamp" id="x-chart-stamp">实时</span></h2>
     <p class="hint">每分钟采样一次（当前难度 ÷ 300 秒）· 数据来自我们自己的 XSL 全节点</p>
     <div class="chart" id="x-chart" data-series="net">
       <div class="tip" id="x-tip"><b id="x-tip-v"></b><span id="x-tip-t"></span></div>
@@ -428,28 +444,27 @@
       <div class="label">MINE</div>
       <h2>怎么挖 XSL</h2>
       <ol>
-        <li>准备一台 x86_64 Linux 机器，或直接下载 Windows 原生包。</li>
-        <li>下载池子专用矿工，解压后记下自己的 XSL 收款地址。</li>
-        <li>用固定 <code>--to</code> 地址连接池子，线程数按物理核心设置。</li>
+        <li>准备一台 x86_64 Linux / Windows / macOS 机器。</li>
+        <li>从官方 GitHub Release 下载 Scruple v0.0.7，准备好你的 XSL 收款地址。</li>
+        <li>用固定 <code>--to</code> 地址连接 Argonpool，线程数按物理核心设置。</li>
+        <li>Windows 用户把 <code>./scruple</code> 换成 <code>.\scruple.exe</code>。</li>
       </ol>
       <div class="term">
         <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span>xsl ~ ❯ pool</span><span class="hint">1% fee</span></div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem --continuous</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
         </div>
       </div>
-      <a class="btn" href="/xsl/miner">下载 Linux 矿工</a>
-      <a class="btn" href="/xsl/miner-windows" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">下载 Windows 矿工</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest">下载官方 v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">官方 Release ↗</a>
       <a class="btn" href="/xsl/pool.html" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">进入矿池 →</a>
       <div class="dl-meta">
-        <span>池子补丁版 · Linux / Windows x86_64 · Linux 3.6 MB / Windows ~11 MB</span>
-        <a href="https://github.com/YGYxop6/scruple-xsl-pool" target="_blank" rel="noopener">池子源码 GitHub ↗</a>
-      <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">官方源码 GitHub ↗</a>
+        <span>官方 Scruple v0.0.7 · Linux / Windows / macOS · 原生支持池协议</span>
+        <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">官方源码 GitHub ↗</a>
         <a href="https://github.com/scruple-money/scruple/releases" target="_blank" rel="noopener">官方全平台 Release ↗</a>
-        <a href="https://github.com/scruple-money/scruple/releases/download/v0.0.2/scruple-v0.0.2-x86_64-pc-windows-msvc.zip" target="_blank" rel="noopener">官方 Windows（solo）↗</a>
       </div>
-      <p class="dl-note">为什么是直链而不是 GitHub？这是给池子打过 share 补丁的专用版，不是官方 Release；官方原版不认池子的 share 难度。Windows 原生包已提供，解压后直接运行 scruple.exe；官方 Windows 客户端只适合 solo。</p>
-      <p style="margin:10px 0 0;font-size:11px;color:var(--faint)">必须用本页下载的池子版矿工；官方原版不识别 share 难度，基本不出份额。</p>
+      <p class="dl-note">官方 v0.0.7 已原生支持 scruple-pool-v1，不需要补丁。旧版补丁矿工只保留给已安装用户作为 fallback，不推荐新用户使用。</p>
+      <p style="margin:10px 0 0;font-size:11px;color:var(--faint)">连接地址必须是 <code>wss://pool.argonpool.com/ws</code>；<code>--to</code> 填你自己的同一个收款地址，不要填池子地址。</p>
       <p style="margin-top:6px;font-size:11px;color:var(--faint)">PPLNS · 1% 手续费 · 每 1 小时自动付款 · 最低 0.01 XSL。不要用 <code>--wallet</code>，否则每块会轮换地址。</p>
     </div>
   </div>
@@ -461,8 +476,8 @@
 </div>
 
 <script src="/rail-mini.js"></script>
-<script src="/xsl3.js?v=11" defer></script>
-<script src="/xsl-chart.js?v=8" defer></script>
+<script src="/xsl3.js?v=27" defer></script>
+<script src="/xsl-chart.js?v=11" defer></script>
 <script src="/liquid.js" defer></script>
 </body>
 </html>

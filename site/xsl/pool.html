@@ -3,7 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.0.7 客户端接入，实时算力、地址查询、1% 手续费、每小时付款。">
+    <link rel="canonical" href="https://argonpool.com/xsl/pool.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Argonpool">
+    <meta property="og:title" content="XSL 矿池 · Scruple · Argonpool">
+    <meta property="og:description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.0.7 客户端接入，实时算力、地址查询、1% 手续费、每小时付款。">
+    <meta property="og:url" content="https://argonpool.com/xsl/pool.html">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="XSL 矿池 · Scruple · Argonpool">
+    <meta name="twitter:description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.0.7 客户端接入，实时算力、地址查询、1% 手续费、每小时付款。">
 <title>XSL 矿池 · Scruple · argonpool.com</title>
+<link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261210">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261210">
+<link rel="manifest" href="/site.webmanifest?v=20261210">
+
 <style>
   :root{
     color-scheme:dark;
@@ -327,6 +343,20 @@
   .dl-meta a:hover{color:var(--fg)}
   .dl-note{margin:8px 0 0;font-size:11px;line-height:1.7;color:var(--faint)}
   .dl-note b{color:var(--mid);font-weight:500}
+  /* hero quick-fill guide: what each flag in the command above expects */
+  .fill-guide{margin-top:14px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:12px 14px;max-width:100%}
+  .fill-guide .fg-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--g);margin-bottom:9px}
+  .fill-guide .fg-h span{color:var(--faint);letter-spacing:.02em;text-transform:none;font-size:11px}
+  .fill-guide .fg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px}
+  .fill-guide .fg-cfg{grid-template-columns:1fr;gap:5px}
+  .fill-guide .fg-cfg .fg-row code{min-width:196px;text-align:left;padding:0 8px;box-sizing:border-box}
+  .fg-row{display:flex;gap:10px;align-items:baseline;font-size:12px;line-height:1.65;min-width:0}
+  .fg-row code{flex:0 0 auto;background:none;color:var(--g);border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:11.5px;white-space:nowrap}
+  .fg-row span{color:var(--dim)}
+  .fg-row b{color:var(--fg);font-weight:500}
+  .fill-guide .fg-note{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--faint);line-height:1.7}
+  .fill-guide .fg-note code{background:var(--panel);border:1px solid var(--line);color:var(--mid);padding:0 4px;border-radius:3px;font-size:10.5px}
+  @media(max-width:700px){.fill-guide .fg-grid{grid-template-columns:1fr}}
 
   body .top nav a.on{background:#1b2430;color:#fff;box-shadow:0 8px 18px -10px rgba(16,17,20,.9),0 1px 0 rgba(255,255,255,.16) inset}
   .tile.hero{display:block}
@@ -376,23 +406,34 @@
           <span class="hint">PPLNS · 1%</span>
         </div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem --continuous</div>
-          <div class="ln dim">[miner] connected · share diff 1/256 · 每小时自动付款</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
+          <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · 每小时付款</div>
         </div>
       </div>
-      <a class="btn" href="/xsl/miner">下载 Linux 矿工</a>
-      <a class="btn" href="/xsl/miner-windows" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">下载 Windows 矿工</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">下载官方 v0.0.7</a>
+      <div class="fill-guide">
+        <div class="fg-h">怎么配置桌面钱包 <span>Mining Pool → Pool Miner Control → ADD POOL PROFILE，四项这样填</span></div>
+        <div class="fg-grid fg-cfg">
+          <div class="fg-row"><code>Pool Display Name</code><span>随便起，例如 <b>Argonpool</b></span></div>
+          <div class="fg-row"><code>Pool WebSocket URL</code><span><b>wss://pool.argonpool.com/ws</b></span></div>
+          <div class="fg-row"><code>Worker Name</code><span>这台机器的名字，如 <b>3060-1</b>；留空就是 <b>desktop</b></span></div>
+          <div class="fg-row"><code>Payout Address</code><span>留空 = 用钱包自己的收款地址；也可填你的 <b>xsl1:…</b> 地址</span></div>
+        </div>
+        <div class="fg-note">填完点 <code>Save Pool Profile</code> → 选 <b>Light</b> 或 <b>Full-Mem</b>、调线程数 → 点 <code>Start Pool Mining</code>。命令行用户照抄上面那条命令即可。</div>
+      </div>
     </div>
 
     <aside class="aside">
       <div class="aside-h"><span class="pill live"><i></i>POOL</span><span class="stamp" id="x-stamp">–</span></div>
       <div class="srow"><span class="k">池子算力</span><span class="sv" id="x-hash">–</span></div>
       <div class="srow"><span class="k">在线矿工</span><span class="sv" id="x-miners">–</span></div>
+      <div class="srow"><span class="k">在线工人</span><span class="sv" id="x-workers">–</span></div>
       <div class="srow"><span class="k">已出块</span><span class="sv" id="x-blocks">–</span></div>
       <div class="srow"><span class="k">待付款</span><span class="sv" id="x-pending">–</span></div>
       <div class="srow"><span class="k">已付款</span><span class="sv" id="x-paid">–</span></div>
+      <div class="srow"><span class="k">孤块</span><span class="sv" id="x-orphans">–</span></div>
       <div class="srow"><span class="k">下次付款</span><span class="sv" id="x-payout">–</span></div>
-      <div class="aside-f">付款检查每 1 小时一次 · 区块奖励需 24 个块成熟（约 2 小时）· 未成熟自动跳过</div>
+      <div class="aside-f">付款检查每 1 小时一次 · 区块奖励需 24 个块成熟（约 2 小时）· 未成熟自动跳过<br>池子余额 = 未成熟 + 待付，不是手续费。<br><a href="https://explorer.scruple.money/analytics" target="_blank" rel="noopener" style="color:var(--dim);text-decoration:underline">官方 explorer 已识别本池为 Pool #1 ↗</a></div>
     </aside>
   </section>
 
@@ -401,26 +442,27 @@
       <div class="label">CONNECT</div>
       <h2>怎么连接</h2>
       <ol>
-        <li>下载本页的池子版矿工（官方原版不识别 share 难度）。</li>
+        <li>下载官方 Scruple v0.0.7（已内置 <code>scruple-pool-v1</code>）。</li>
         <li>用自己的 XSL 地址作为固定 <code>--to</code>，不要用 <code>--wallet</code>。</li>
-        <li>线程数按物理核心设置，内存至少 2 GB 用于 <code>--full-mem</code>。</li>
+        <li>用 <code>--worker</code> 给每台机器起名，例如 <code>rig-3060</code>、<code>5800H</code>；不同机器用不同名字，地址详情页会按这个名字分开显示设备。</li>
+        <li>用 <code>--pool</code> 连本池；线程按物理核心，至少 3 GB 空闲内存用于 <code>--full-mem</code>（数据集约 2.1 GB）。</li>
+        <li>Windows 用户把 <code>./scruple</code> 换成 <code>.\scruple.exe</code>。</li>
       </ol>
       <div class="term">
         <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span>xsl ~ ❯ mine</span><span class="hint">RandomX</span></div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem --continuous</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
         </div>
       </div>
-      <a class="btn" href="/xsl/miner">下载 Linux 矿工</a>
-      <a class="btn" href="/xsl/miner-windows" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">下载 Windows 矿工</a>
+      <p class="dl-note">不填 <code>--worker</code> 也能正常挖，只是地址详情里不显示机器名；旧版客户端没有这个字段，会按地址汇总。</p>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">下载官方 v0.0.7</a>
       <div class="dl-meta">
-        <span>池子补丁版 · Linux / Windows x86_64 · Linux 3.6 MB / Windows ~11 MB</span>
-        <a href="https://github.com/YGYxop6/scruple-xsl-pool" target="_blank" rel="noopener">池子源码 GitHub ↗</a>
-      <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">官方源码 GitHub ↗</a>
-        <a href="https://github.com/scruple-money/scruple/releases" target="_blank" rel="noopener">官方 Release ↗</a>
-        <a href="https://github.com/scruple-money/scruple/releases/download/v0.0.2/scruple-v0.0.2-x86_64-pc-windows-msvc.zip" target="_blank" rel="noopener">官方 Windows（solo）↗</a>
+        <span>官方 v0.0.7 · Linux / Windows / macOS</span>
+        <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">官方源码 GitHub ↗</a>
+        <a href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">官方 Release ↗</a>
+        <a href="https://explorer.scruple.money/analytics" target="_blank" rel="noopener">官方 explorer · Pool #1 ↗</a>
       </div>
-      <p class="dl-note">Windows 原生包已提供，解压后直接运行 scruple.exe；官方 Windows 客户端只适合 solo，不认池子的 share 难度。</p>
+      <p class="dl-note">官方 v0.0.7 起原生支持池挖矿：直接运行 <code>scruple mine --pool wss://pool.argonpool.com/ws ...</code>。已安装旧版的用户继续用原命令即可。</p>
     </div>
 
     <div class="card">
@@ -430,7 +472,7 @@
         <table><tbody>
           <tr><td>分配方式</td><td class="mono">PPLNS · 2 小时窗口</td></tr>
           <tr><td>手续费</td><td class="mono">1%</td></tr>
-          <tr><td>份额难度</td><td class="mono">网络难度 1/256</td></tr>
+          <tr><td>份额难度</td><td class="mono">自动（网络难度 ÷ 256）</td></tr>
           <tr><td>付款频率</td><td class="mono">每 1 小时</td></tr>
           <tr><td>最低付款</td><td class="mono">0.01 XSL</td></tr>
           <tr><td>区块成熟</td><td class="mono">24 个块（约 2 小时）</td></tr>
@@ -443,8 +485,8 @@
 
   <div class="card chart-card">
     <div class="label">HASHRATE</div>
-    <h2>全网算力 <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">近 24 小时 · 实测</span><span class="stamp" id="x-chart-stamp">实时</span></h2>
-    <p class="hint">全网算力来自全节点；池子算力按最近 10 分钟份额折算。</p>
+    <h2>算力 <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">近 24 小时 · 实测（UTC）</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
+    <p class="hint">全网来自全节点，全网算力 = 当前难度 ÷ 最近 15 块平均出块时间（与官方 explorer 同口径）；池子 <b id="x-chart-pool-now">–</b>（5 分钟），曲线中的池子为 10 分钟窗口。</p>
     <div class="chart" id="x-chart" data-series="both">
       <div class="tip" id="x-tip"><b id="x-tip-v"></b><span id="x-tip-t"></span></div>
     </div>
@@ -458,19 +500,19 @@
       <input id="x-addr" autocomplete="off" spellcheck="false" placeholder="xsl1:...">
       <button id="x-addr-btn" type="button">查询</button>
     </div>
-    <div id="x-addr-out" style="font-size:12px;color:var(--mid);line-height:1.8">输入你的 XSL 收款地址，查看份额、算力、设备和待付款。</div>
+    <div id="x-addr-out" style="font-size:12px;color:var(--mid);line-height:1.8">输入你的 XSL 收款地址，查看份额、算力、设备名称和待付款。</div>
   </div>
 
   <div class="card">
     <div class="label">BLOCKS</div>
     <h2>最近出块 <span class="right">池子累计 <b id="x-blocks2">–</b></span></h2>
-    <div class="tbl"><table><thead><tr><th>高度</th><th>时间</th><th>Hash</th><th>成熟进度</th><th>分账</th></tr></thead><tbody id="x-block-rows"><tr><td colspan="5">加载中…</td></tr></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>高度</th><th>时间</th><th>Hash</th><th title="本轮工作量 / 网络难度">Effort</th><th>成熟进度</th><th>分账</th></tr></thead><tbody id="x-block-rows"><tr><td colspan="6">加载中…</td></tr></tbody></table></div>
   </div>
 
   <div class="card">
     <div class="label">MINERS</div>
     <h2>矿工 <span class="right">30 分钟内在线 <b id="x-miners2">–</b></span></h2>
-    <div class="tbl"><table><thead><tr><th>地址</th><th>份额</th><th>算力</th><th>最后提交</th></tr></thead><tbody id="x-miner-rows"><tr><td colspan="4">加载中…</td></tr></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>地址</th><th>份额 1h</th><th>份额 24h</th><th>算力</th><th>最后提交</th></tr></thead><tbody id="x-miner-rows"><tr><td colspan="5">加载中…</td></tr></tbody></table></div>
   </div>
 
   <footer>
@@ -480,8 +522,8 @@
 </div>
 
 <script src="/rail-mini.js"></script>
-<script src="/xsl3.js?v=11" defer></script>
-<script src="/xsl-chart.js?v=8" defer></script>
+<script src="/xsl3.js?v=29" defer></script>
+<script src="/xsl-chart.js?v=11" defer></script>
 <script src="/liquid.js" defer></script>
 </body>
 </html>

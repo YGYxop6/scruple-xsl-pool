@@ -3,7 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="Argonpool is a Scruple (XSL) CPU mining pool with official v0.0.7 client support, PPLNS, 1% fee and hourly payouts.">
+    <link rel="canonical" href="https://argonpool.com/xsl/en/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Argonpool">
+    <meta property="og:title" content="XSL · Scruple · Argonpool">
+    <meta property="og:description" content="Argonpool is a Scruple (XSL) CPU mining pool with official v0.0.7 client support, PPLNS, 1% fee and hourly payouts.">
+    <meta property="og:url" content="https://argonpool.com/xsl/en/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="XSL · Scruple · Argonpool">
+    <meta name="twitter:description" content="Argonpool is a Scruple (XSL) CPU mining pool with official v0.0.7 client support, PPLNS, 1% fee and hourly payouts.">
 <title>XSL · Scruple · argonpool.com</title>
+<link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261210">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261210">
+<link rel="manifest" href="/site.webmanifest?v=20261210">
+
 <style>
   :root{
     color-scheme:dark;
@@ -369,8 +385,8 @@
         </div>
         <div class="term-cmds"><button type="button">mine</button><button type="button">pool</button><button type="button">docs</button></div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem</div>
-          <div class="ln dim">[miner] connected · share diff 1/256 · PPLNS 1% · hourly payouts</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
+          <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · PPLNS 1% · hourly payouts</div>
         </div>
         <div class="term-line"><span class="ps1">xsl ~ ❯</span><input placeholder="Type a command…" disabled></div>
       </div>
@@ -398,7 +414,7 @@
 
   <div class="card chart-card">
     <div class="label">NETWORK</div>
-    <h2>Network hashrate <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">Last 24h · measured</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
+    <h2>Network hashrate <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">Last 24h · measured (UTC)</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
     <p class="hint">Sampled once a minute (difficulty ÷ 300 s) · from our own XSL full node</p>
     <div class="chart" id="x-chart" data-series="net">
       <div class="tip" id="x-tip"><b id="x-tip-v"></b><span id="x-tip-t"></span></div>
@@ -428,28 +444,27 @@
       <div class="label">MINE</div>
       <h2>How to mine XSL</h2>
       <ol>
-        <li>Use an x86_64 Linux machine, or download the native Windows package.</li>
-        <li>Download the pool miner from this page and note your own XSL payout address.</li>
-        <li>Connect with a fixed <code>--to</code> address; set threads to your physical core count.</li>
+        <li>Use an x86_64 Linux / Windows / macOS machine.</li>
+        <li>Download official Scruple v0.0.7 from GitHub Releases and note your own XSL payout address.</li>
+        <li>Connect to Argonpool with a fixed <code>--to</code> address; set threads to your physical core count.</li>
+        <li>On Windows, replace <code>./scruple</code> with <code>.\scruple.exe</code>.</li>
       </ol>
       <div class="term">
         <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span>xsl ~ ❯ pool</span><span class="hint">1% fee</span></div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem --continuous</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
         </div>
       </div>
-      <a class="btn" href="/xsl/miner">Download Linux miner</a>
-      <a class="btn" href="/xsl/miner-windows" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">Download Windows miner</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest">Download official v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">Official releases ↗</a>
       <a class="btn" href="/xsl/en/pool.html" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">Open pool →</a>
       <div class="dl-meta">
-        <span>Pool build · Linux / Windows x86_64 · Linux 3.6 MB / Windows ~11 MB</span>
-        <a href="https://github.com/YGYxop6/scruple-xsl-pool" target="_blank" rel="noopener">Pool source on GitHub ↗</a>
-      <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">Official source on GitHub ↗</a>
+        <span>Official Scruple v0.0.7 · Linux / Windows / macOS · native pool protocol</span>
+        <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">Official source on GitHub ↗</a>
         <a href="https://github.com/scruple-money/scruple/releases" target="_blank" rel="noopener">Official releases ↗</a>
-        <a href="https://github.com/scruple-money/scruple/releases/download/v0.0.2/scruple-v0.0.2-x86_64-pc-windows-msvc.zip" target="_blank" rel="noopener">Official Windows (solo) ↗</a>
       </div>
-      <p class="dl-note">Why a direct link instead of GitHub? This is the pool share-patch build, not an official release; the upstream miner does not understand the pool's share target. A native Windows package is included: extract and run scruple.exe. The official Windows app is solo-only.</p>
-      <p style="margin:10px 0 0;font-size:11px;color:var(--faint)">Use the pool build from this page. The official upstream miner does not understand share difficulty and will almost never submit a share.</p>
+      <p class="dl-note">Official v0.0.7 natively speaks scruple-pool-v1; no patch is needed. The old patched miner is kept only as a fallback for existing users and is not recommended for new users.</p>
+      <p style="margin:10px 0 0;font-size:11px;color:var(--faint)">The endpoint must be <code>wss://pool.argonpool.com/ws</code>; put your own payout address in <code>--to</code>, not the pool address.</p>
       <p style="margin-top:6px;font-size:11px;color:var(--faint)">PPLNS · 1% fee · hourly automatic payouts · 0.01 XSL minimum. Do not use <code>--wallet</code>; it rotates the payout address after every block.</p>
     </div>
   </div>
@@ -461,8 +476,8 @@
 </div>
 
 <script src="/rail-mini.js"></script>
-<script src="/xsl3.js?v=11" defer></script>
-<script src="/xsl-chart.js?v=8" defer></script>
+<script src="/xsl3.js?v=27" defer></script>
+<script src="/xsl-chart.js?v=11" defer></script>
 <script src="/liquid.js" defer></script>
 </body>
 </html>

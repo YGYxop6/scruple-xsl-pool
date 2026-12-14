@@ -3,7 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.0.7 client, live hashrate, address lookup, 1% fee and hourly payouts.">
+    <link rel="canonical" href="https://argonpool.com/xsl/en/pool.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Argonpool">
+    <meta property="og:title" content="XSL Pool · Scruple · Argonpool">
+    <meta property="og:description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.0.7 client, live hashrate, address lookup, 1% fee and hourly payouts.">
+    <meta property="og:url" content="https://argonpool.com/xsl/en/pool.html">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="XSL Pool · Scruple · Argonpool">
+    <meta name="twitter:description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.0.7 client, live hashrate, address lookup, 1% fee and hourly payouts.">
 <title>XSL Pool · Scruple · argonpool.com</title>
+<link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261210">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261210">
+<link rel="manifest" href="/site.webmanifest?v=20261210">
+
 <style>
   :root{
     color-scheme:dark;
@@ -327,6 +343,20 @@
   .dl-meta a:hover{color:var(--fg)}
   .dl-note{margin:8px 0 0;font-size:11px;line-height:1.7;color:var(--faint)}
   .dl-note b{color:var(--mid);font-weight:500}
+  /* hero quick-fill guide: what each flag in the command above expects */
+  .fill-guide{margin-top:14px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:12px 14px;max-width:100%}
+  .fill-guide .fg-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--g);margin-bottom:9px}
+  .fill-guide .fg-h span{color:var(--faint);letter-spacing:.02em;text-transform:none;font-size:11px}
+  .fill-guide .fg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px}
+  .fill-guide .fg-cfg{grid-template-columns:1fr;gap:5px}
+  .fill-guide .fg-cfg .fg-row code{min-width:196px;text-align:left;padding:0 8px;box-sizing:border-box}
+  .fg-row{display:flex;gap:10px;align-items:baseline;font-size:12px;line-height:1.65;min-width:0}
+  .fg-row code{flex:0 0 auto;background:none;color:var(--g);border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:11.5px;white-space:nowrap}
+  .fg-row span{color:var(--dim)}
+  .fg-row b{color:var(--fg);font-weight:500}
+  .fill-guide .fg-note{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--faint);line-height:1.7}
+  .fill-guide .fg-note code{background:var(--panel);border:1px solid var(--line);color:var(--mid);padding:0 4px;border-radius:3px;font-size:10.5px}
+  @media(max-width:700px){.fill-guide .fg-grid{grid-template-columns:1fr}}
 
   body .top nav a.on{background:#1b2430;color:#fff;box-shadow:0 8px 18px -10px rgba(16,17,20,.9),0 1px 0 rgba(255,255,255,.16) inset}
   .tile.hero{display:block}
@@ -376,23 +406,34 @@
           <span class="hint">PPLNS · 1%</span>
         </div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem --continuous</div>
-          <div class="ln dim">[miner] connected · share diff 1/256 · hourly payouts</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
+          <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · hourly payouts</div>
         </div>
       </div>
-      <a class="btn" href="/xsl/miner">Download Linux miner</a>
-      <a class="btn" href="/xsl/miner-windows" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">Download Windows miner</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Download official v0.0.7</a>
+      <div class="fill-guide">
+        <div class="fg-h">How to configure the desktop wallet <span>Mining Pool → Pool Miner Control → ADD POOL PROFILE — fill the four fields like this</span></div>
+        <div class="fg-grid fg-cfg">
+          <div class="fg-row"><code>Pool Display Name</code><span>Anything, e.g. <b>Argonpool</b></span></div>
+          <div class="fg-row"><code>Pool WebSocket URL</code><span><b>wss://pool.argonpool.com/ws</b></span></div>
+          <div class="fg-row"><code>Worker Name</code><span>This rig's name, e.g. <b>3060-1</b>; blank → <b>desktop</b></span></div>
+          <div class="fg-row"><code>Payout Address</code><span>Blank = your open wallet's receive address; or your <b>xsl1:…</b> address</span></div>
+        </div>
+        <div class="fg-note">Then click <code>Save Pool Profile</code> → pick <b>Light</b> or <b>Full-Mem</b>, set threads → click <code>Start Pool Mining</code>. CLI users can copy the command above.</div>
+      </div>
     </div>
 
     <aside class="aside">
       <div class="aside-h"><span class="pill live"><i></i>POOL</span><span class="stamp" id="x-stamp">–</span></div>
       <div class="srow"><span class="k">Pool hashrate</span><span class="sv" id="x-hash">–</span></div>
       <div class="srow"><span class="k">Miners online</span><span class="sv" id="x-miners">–</span></div>
+      <div class="srow"><span class="k">Workers online</span><span class="sv" id="x-workers">–</span></div>
       <div class="srow"><span class="k">Blocks found</span><span class="sv" id="x-blocks">–</span></div>
       <div class="srow"><span class="k">Pending payouts</span><span class="sv" id="x-pending">–</span></div>
       <div class="srow"><span class="k">Paid out</span><span class="sv" id="x-paid">–</span></div>
+      <div class="srow"><span class="k">Orphan blocks</span><span class="sv" id="x-orphans">–</span></div>
       <div class="srow"><span class="k">Next payout</span><span class="sv" id="x-payout">–</span></div>
-      <div class="aside-f">Payout check hourly · block rewards need 24 confirmations (about 2 hours) · immature balances wait for the next check</div>
+      <div class="aside-f">Payout check hourly · block rewards need 24 confirmations (about 2 hours) · immature balances wait for the next check<br>Pool balance = immature + unpaid, not a fee.<br><a href="https://explorer.scruple.money/analytics" target="_blank" rel="noopener" style="color:var(--dim);text-decoration:underline">Official explorer already lists this pool as Pool #1 ↗</a></div>
     </aside>
   </section>
 
@@ -401,26 +442,27 @@
       <div class="label">CONNECT</div>
       <h2>How to connect</h2>
       <ol>
-        <li>Download the pool miner from this page (the official upstream miner does not understand share difficulty).</li>
+        <li>Download official Scruple v0.0.7 (it ships <code>scruple-pool-v1</code>). Existing users who already installed the old build can keep their current command.</li>
         <li>Use your own XSL address as a fixed <code>--to</code>; do not use <code>--wallet</code>.</li>
-        <li>Set threads to your physical core count; allow at least 2 GB RAM for <code>--full-mem</code>.</li>
+        <li>Use <code>--worker</code> to name each machine, e.g. <code>rig-3060</code>, <code>5800H</code>; keep names unique so the address page can show each device separately.</li>
+        <li>Use <code>--pool</code> to connect here; set threads to physical cores and allow at least 3 GB free RAM for <code>--full-mem</code> (dataset ~2.1 GB).</li>
+        <li>On Windows, replace <code>./scruple</code> with <code>.\scruple.exe</code>.</li>
       </ol>
       <div class="term">
         <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span>xsl ~ ❯ mine</span><span class="hint">RandomX</span></div>
         <div class="term-out">
-          <div class="ln"><span class="ok">$</span> ./scruple mine --network mainnet --rpc https://pool.argonpool.com:80 --to &lt;YOUR_XSL_ADDRESS&gt; --threads 8 --full-mem --continuous</div>
+          <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
         </div>
       </div>
-      <a class="btn" href="/xsl/miner">Download Linux miner</a>
-      <a class="btn" href="/xsl/miner-windows" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">Download Windows miner</a>
+      <p class="dl-note">Mining works without <code>--worker</code>, but the address page won't show a machine name. Legacy clients don't support it and are grouped by address.</p>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Download official v0.0.7</a>
       <div class="dl-meta">
-        <span>Pool build · Linux / Windows x86_64 · Linux 3.6 MB / Windows ~11 MB</span>
-        <a href="https://github.com/YGYxop6/scruple-xsl-pool" target="_blank" rel="noopener">Pool source on GitHub ↗</a>
-      <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">Official source on GitHub ↗</a>
-        <a href="https://github.com/scruple-money/scruple/releases" target="_blank" rel="noopener">Official releases ↗</a>
-        <a href="https://github.com/scruple-money/scruple/releases/download/v0.0.2/scruple-v0.0.2-x86_64-pc-windows-msvc.zip" target="_blank" rel="noopener">Official Windows (solo) ↗</a>
+        <span>Official v0.0.7 · Linux / Windows / macOS</span>
+        <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">Official source on GitHub ↗</a>
+        <a href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Official releases ↗</a>
+        <a href="https://explorer.scruple.money/analytics" target="_blank" rel="noopener">Official explorer · Pool #1 ↗</a>
       </div>
-      <p class="dl-note">A native Windows package is included: extract and run scruple.exe; the official Windows app is solo-only and does not understand the pool's share target.</p>
+      <p class="dl-note">Official v0.0.7 natively supports pool mining: run <code>scruple mine --pool wss://pool.argonpool.com/ws ...</code>. Existing users can keep their old command.</p>
     </div>
 
     <div class="card">
@@ -430,7 +472,7 @@
         <table><tbody>
           <tr><td>Payout scheme</td><td class="mono">PPLNS · 2h window</td></tr>
           <tr><td>Fee</td><td class="mono">1%</td></tr>
-          <tr><td>Share difficulty</td><td class="mono">1/256 network</td></tr>
+          <tr><td>Share difficulty</td><td class="mono">Auto (network ÷ 256)</td></tr>
           <tr><td>Payout frequency</td><td class="mono">Hourly</td></tr>
           <tr><td>Minimum payout</td><td class="mono">0.01 XSL</td></tr>
           <tr><td>Block maturity</td><td class="mono">24 blocks (~2 hours)</td></tr>
@@ -443,8 +485,8 @@
 
   <div class="card chart-card">
     <div class="label">HASHRATE</div>
-    <h2>Network hashrate <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">Last 24h · measured</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
-    <p class="hint">Network hashrate from the full node; pool hashrate from the last 10 minutes of shares.</p>
+    <h2>Hashrate <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">Last 24h · measured (UTC)</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
+    <p class="hint">Network from the full node; network hashrate = current difficulty ÷ mean solve time of the last 15 blocks (same basis as the official explorer); pool <b id="x-chart-pool-now">–</b> (5m), the pool line is a 10-minute window.</p>
     <div class="chart" id="x-chart" data-series="both">
       <div class="tip" id="x-tip"><b id="x-tip-v"></b><span id="x-tip-t"></span></div>
     </div>
@@ -458,19 +500,19 @@
       <input id="x-addr" autocomplete="off" spellcheck="false" placeholder="xsl1:...">
       <button id="x-addr-btn" type="button">Look up</button>
     </div>
-    <div id="x-addr-out" style="font-size:12px;color:var(--mid);line-height:1.8">Enter your XSL payout address to see shares, hashrate, devices, and pending balance.</div>
+    <div id="x-addr-out" style="font-size:12px;color:var(--mid);line-height:1.8">Enter your XSL payout address to see shares, hashrate, device names, and pending balance.</div>
   </div>
 
   <div class="card">
     <div class="label">BLOCKS</div>
     <h2>Recent blocks <span class="right">Pool total <b id="x-blocks2">–</b></span></h2>
-    <div class="tbl"><table><thead><tr><th>Height</th><th>Time</th><th>Hash</th><th>Maturity</th><th>Credited</th></tr></thead><tbody id="x-block-rows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Height</th><th>Time</th><th>Hash</th><th title="Round work / network difficulty">Effort</th><th>Maturity</th><th>Credited</th></tr></thead><tbody id="x-block-rows"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
   </div>
 
   <div class="card">
     <div class="label">MINERS</div>
     <h2>Miners <span class="right">Online in 30m <b id="x-miners2">–</b></span></h2>
-    <div class="tbl"><table><thead><tr><th>Address</th><th>Shares</th><th>Hashrate</th><th>Last submit</th></tr></thead><tbody id="x-miner-rows"><tr><td colspan="4">Loading…</td></tr></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Address</th><th>Shares 1h</th><th>Shares 24h</th><th>Hashrate</th><th>Last submit</th></tr></thead><tbody id="x-miner-rows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
   </div>
 
   <footer>
@@ -480,8 +522,8 @@
 </div>
 
 <script src="/rail-mini.js"></script>
-<script src="/xsl3.js?v=11" defer></script>
-<script src="/xsl-chart.js?v=8" defer></script>
+<script src="/xsl3.js?v=29" defer></script>
+<script src="/xsl-chart.js?v=11" defer></script>
 <script src="/liquid.js" defer></script>
 </body>
 </html>
