@@ -1,34 +1,40 @@
-Scruple (XSL) pool miner — Linux x86_64
-=======================================
+Scruple (XSL) pool miner — argonpool.com   v0.1.1
+==================================================
 
-Build: Scruple v0.0.5 + pool share patch (share_target_hex + submit address)
-Files: scruple, data/.cookie, README.txt, start-pool-miner.sh
+Binary:  official Scruple v0.1.1, x86_64 Linux, glibc >= 2.34 (Ubuntu 22.04+/Debian 12+)
+sha256:  b04aedb4b2e1999fc92e6027a4e5c71e37ca36a8ee83e6c107450efcad42650c
 
-Easiest run (asks for your address, uses all logical CPUs and 2 GB full-mem):
+Contents
+  scruple                 miner (native pool WebSocket client, TLS, auto-reconnect)
+  start-pool-miner.sh     launcher (auto threads, full-mem, huge-page hint)
+  README.txt              this file
 
+Quick start
   chmod +x scruple start-pool-miner.sh
-  ./start-pool-miner.sh
+  ./start-pool-miner.sh <xsl1:...> [threads] [worker]
 
-Or pass the address up front:  ./start-pool-miner.sh <YOUR_XSL_ADDRESS>
+Or run the binary directly:
+  ./scruple mine --network mainnet --pool wss://pool.argonpool.com/ws \
+    --worker myrig --to <xsl1:...> --threads 8 --full-mem
 
-Manual run from THIS folder:
+Arguments
+  <xsl1:...>   your payout address (required; never use --wallet, it rotates addresses)
+  threads      optional; default = physical cores on laptops, logical CPUs on desktops/servers
+  worker       optional worker name shown on the pool dashboard (default: hostname)
 
-  ./scruple mine --network mainnet --data-dir data --rpc https://pool.argonpool.com:80 --to <YOUR_XSL_ADDRESS> --threads $(nproc) --full-mem --continuous
+Pool
+  URL      wss://pool.argonpool.com/ws   (TLS; no data-dir or cookie file needed)
+  Web      https://argonpool.com/xsl/miner
+  Mode     PPLNS 2h window, 1% fee, hourly payout check, 24-block maturity
+  Reconnect handled by the miner (2s -> exponential backoff, dataset kept in RAM)
 
-Speed tips, in order of impact:
+Notes
+  --full-mem needs ~2 GB free RAM; omit it on small machines (slower but works).
+  Linux huge pages (optional, ~20-40% faster): sudo sysctl -w vm.nr_hugepages=1536
+  --idle (new in v0.1.0): mine only with spare CPU — workers scale down as other apps
+  or CPU temperature rise (tune with --idle-max-load / --idle-max-temp).
+  Ctrl-C stops cleanly. The miner reconnects automatically after network or pool restarts.
+  Old guides mentioning --rpc https://pool.argonpool.com:80 still work, but wss:// pool mode
+  is the supported path in v0.1.1 (proper share protocol, template validation, auto-reconnect).
 
-1. Threads = all logical CPUs. The launcher defaults to $(nproc); on SMT chips
-   that is ~20-30% faster than one thread per physical core. Override with a
-   second argument:  ./start-pool-miner.sh xsl1:... 12
-2. Huge pages, ~20-40% more H/s. Run once as root before mining:
-     sudo sysctl -w vm.nr_hugepages=1536
-   Persist it:  echo 'vm.nr_hugepages=1536' | sudo tee /etc/sysctl.d/99-xsl.conf
-3. --full-mem needs about 2 GB free RAM. If low on RAM, omit it (slower).
-
-- Do NOT use --wallet; it rotates the payout address after every block and splits your account.
-- data/.cookie is a dummy token; the public pool ignores it, but the miner requires the file. Keep it.
-
-Pool: 1% fee, PPLNS 2h window, hourly payout check, 24-block maturity (~2h). Immature balances are skipped and retried next hour.
-
-Source: https://github.com/scruple-money/scruple
-Official miner does not understand the pool share target; use this pool build.
+Source: https://github.com/scruple-money/scruple (tag v0.1.1)

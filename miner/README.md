@@ -1,5 +1,11 @@
 # Pool-patched Scruple miner
 
+> **Current packages (v0.1.1, 2026-12-23):** the distributed Linux/Windows miner
+> packages are the **official Scruple v0.1.1 binaries** (native
+> `--pool wss://pool.argonpool.com/ws` support, TLS, auto-reconnect) — no patches
+> needed. See `README-Linux.txt` / `README-Windows.txt`. The patch workflow
+> below is legacy material for the old v0.0.2–v0.0.5 share-target builds.
+
 The stock Scruple miner mines at consensus difficulty. A pool needs miners to
 submit shares at a much easier target, and the pool needs to know the miner's
 payout address. This directory contains the small patches and reproducible
