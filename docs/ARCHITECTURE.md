@@ -50,8 +50,8 @@ and `info`. It is not a generic pass-through to the node RPC. `/admin` requires
 - `credits`: per-block-credit rows with `block_height` and `mature_height`
 - `payout_runs`: payout batch state (`prepared`, `broadcast`, `confirmed`, `uncertain`, `failed`)
 - `payouts`: confirmed sends
-- PPLNS: last 6 hours of work; block reward 1 XSL; 1% fee; 99% credited to
-  the PPLNS window
+- PPLNS: last 2 hours of work (`PPLNS_WINDOW_SECS`); block reward 1 XSL;
+  `FEE_PERCENT` (0% promo); the distributable share is credited to the window
 - Grains: 1 XSL = 100,000,000 grains
 
 ## Payouts

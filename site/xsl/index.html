@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.0.7 客户端，PPLNS、1% 手续费、每小时自动付款。">
+    <meta name="description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.1.1 客户端，PPLNS、限时 0% 手续费活动、每小时自动付款。">
     <link rel="canonical" href="https://argonpool.com/xsl/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Argonpool">
     <meta property="og:title" content="XSL · Scruple · Argonpool">
-    <meta property="og:description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.0.7 客户端，PPLNS、1% 手续费、每小时自动付款。">
+    <meta property="og:description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.1.1 客户端，PPLNS、限时 0% 手续费活动、每小时自动付款。">
     <meta property="og:url" content="https://argonpool.com/xsl/">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="XSL · Scruple · Argonpool">
-    <meta name="twitter:description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.0.7 客户端，PPLNS、1% 手续费、每小时自动付款。">
+    <meta name="twitter:description" content="Scruple（XSL）CPU 挖矿池 Argonpool：支持官方 v0.1.1 客户端，PPLNS、限时 0% 手续费活动、每小时自动付款。">
 <title>XSL · Scruple · argonpool.com</title>
 <link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
@@ -338,6 +338,11 @@
   body .tiles .tile .note{margin:6px 0 0}
   .tiles .tile,.tiles .tile .k,.tiles .tile .v,.tiles .tile .note{text-align:center}
   @media(max-width:980px){.xsl-mark{width:32px;height:36px;font-size:17px}}
+  /* promo strip */
+  .promo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px;padding:9px 12px;border:1px solid rgba(125,251,161,.32);border-radius:8px;background:linear-gradient(90deg,rgba(125,251,161,.09),rgba(125,251,161,.015));font-size:12px;color:var(--mid)}
+  .promo b{color:var(--g);font-weight:600}
+  .promo-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--g);color:#08130b;font-size:11px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+  .promo-link{margin-left:auto;color:var(--g);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -364,6 +369,12 @@
 </div>
 
 <div class="wrap">
+  <div class="promo fade">
+    <span class="promo-tag">限时活动</span>
+    <span><b>矿池手续费 0%</b> · PPLNS 收益 100% 归矿工 · 每小时自动付款</span>
+    <a class="promo-link" href="/xsl/pool.html">进入矿池 →</a>
+  </div>
+
   <section class="hero fade">
     <div class="hero-main">
       <div class="mark">
@@ -386,7 +397,7 @@
         <div class="term-cmds"><button type="button">mine</button><button type="button">pool</button><button type="button">docs</button></div>
         <div class="term-out">
           <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
-          <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · PPLNS 1% · 每小时自动付款</div>
+          <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · PPLNS 0% · 每小时自动付款</div>
         </div>
         <div class="term-line"><span class="ps1">xsl ~ ❯</span><input placeholder="输入命令…" disabled></div>
       </div>
@@ -445,27 +456,27 @@
       <h2>怎么挖 XSL</h2>
       <ol>
         <li>准备一台 x86_64 Linux / Windows / macOS 机器。</li>
-        <li>从官方 GitHub Release 下载 Scruple v0.0.7，准备好你的 XSL 收款地址。</li>
+        <li>从官方 GitHub Release 下载 Scruple v0.1.1，准备好你的 XSL 收款地址。</li>
         <li>用固定 <code>--to</code> 地址连接 Argonpool，线程数按物理核心设置。</li>
         <li>Windows 用户把 <code>./scruple</code> 换成 <code>.\scruple.exe</code>。</li>
       </ol>
       <div class="term">
-        <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span>xsl ~ ❯ pool</span><span class="hint">1% fee</span></div>
+        <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span>xsl ~ ❯ pool</span><span class="hint">0% fee</span></div>
         <div class="term-out">
           <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
         </div>
       </div>
-      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest">下载官方 v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest">下载官方 v0.1.1</a>
       <a class="btn" href="https://github.com/scruple-money/scruple/releases" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">官方 Release ↗</a>
       <a class="btn" href="/xsl/pool.html" style="margin-left:8px;background:transparent;color:#1b2430;border:1px solid rgba(15,23,42,.15)">进入矿池 →</a>
       <div class="dl-meta">
-        <span>官方 Scruple v0.0.7 · Linux / Windows / macOS · 原生支持池协议</span>
+        <span>官方 Scruple v0.1.1 · Linux / Windows / macOS · 原生支持池协议</span>
         <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">官方源码 GitHub ↗</a>
         <a href="https://github.com/scruple-money/scruple/releases" target="_blank" rel="noopener">官方全平台 Release ↗</a>
       </div>
-      <p class="dl-note">官方 v0.0.7 已原生支持 scruple-pool-v1，不需要补丁。旧版补丁矿工只保留给已安装用户作为 fallback，不推荐新用户使用。</p>
+      <p class="dl-note">官方 v0.1.1 已原生支持 scruple-pool-v1，不需要补丁。旧版补丁矿工只保留给已安装用户作为 fallback，不推荐新用户使用。</p>
       <p style="margin:10px 0 0;font-size:11px;color:var(--faint)">连接地址必须是 <code>wss://pool.argonpool.com/ws</code>；<code>--to</code> 填你自己的同一个收款地址，不要填池子地址。</p>
-      <p style="margin-top:6px;font-size:11px;color:var(--faint)">PPLNS · 1% 手续费 · 每 1 小时自动付款 · 最低 0.01 XSL。不要用 <code>--wallet</code>，否则每块会轮换地址。</p>
+      <p style="margin-top:6px;font-size:11px;color:var(--faint)">PPLNS · 0% 手续费（限时活动）· 每 1 小时自动付款 · 最低 0.01 XSL。不要用 <code>--wallet</code>，否则每块会轮换地址。</p>
     </div>
   </div>
 

@@ -11,6 +11,7 @@ Group=xsl
 WorkingDirectory=/opt/xsl-pool
 EnvironmentFile=/etc/xsl-pool.env
 ExecStart=/usr/bin/python3 /opt/xsl-pool/pool.py
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
 MemoryMax=1G

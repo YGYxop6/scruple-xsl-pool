@@ -16,6 +16,7 @@ wallet*.json
 # builds
 target/
 dist/
+miner/.build-windows/
 *.tar.gz
 *.zip
 node_modules/

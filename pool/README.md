@@ -10,7 +10,7 @@
   - `info`
 - Verifies shares with the `xsl-verify` helper using RandomX
 - Records shares, miners, blocks, balances and payouts in SQLite
-- Credits a found block's 99% (1% fee default) to the PPLNS window
+- Credits a found block's distributable share (`FEE_PERCENT`, currently 0% promo) to the PPLNS window
 - Runs a payout thread every hour; creates `payout_runs`, broadcasts, and only marks credits paid after the txid is confirmed in a block
 - Splits payouts into batches of `XSL_PAYOUT_MAX_ADDRESSES` addresses (default 100)
 - Optional TLS listener on `XSL_TLS_PORT` using `XSL_TLS_CERT` / `XSL_TLS_KEY`
@@ -37,7 +37,7 @@ Or install the example systemd unit in `pool/systemd/`.
 
 ## Configuration
 
-All settings are environment variables; see `config.example.env`.
+All settings are environment variables; see `config.example.env`. `XSL_VERIFY_WORKERS` (default 1) sets how many `xsl-verify` subprocesses run concurrently; raise it on multi-core hosts.
 
 The wallet passphrase is **not** stored in the env file. Put it in a file
 readable only by the pool user and point `XSL_POOL_WALLET_PASS_FILE` at it.
@@ -60,8 +60,8 @@ Back up `pool.db` together with the wallet; it contains accounting, not keys.
 
 ## Payout semantics
 
-- PPLNS window: 6 hours by default
-- Fee: 1% by default (constant in `pool.py`)
+- PPLNS window: 2 hours (`PPLNS_WINDOW_SECS`)
+- Fee: 0% promo (`FEE_PERCENT = 0.0` in `pool.py`; set `1.0` for a 1% fee)
 - Minimum payout: 0.01 XSL
 - Check interval: hourly; `next_payout` is persisted in `meta`, so a restart
   keeps the countdown and does not trigger an immediate payout.

@@ -17,6 +17,7 @@ few hundred miners on a 4 vCPU / 4 GB host.
 import json
 import logging
 import os
+import queue
 import re
 import secrets
 import select
@@ -145,7 +146,7 @@ def valid_addr(a):
     if LEGACY_ADDR_RE.fullmatch(a) is not None:
         return True
     return _valid_bech32m(a)
-FEE_PERCENT = 1.0
+FEE_PERCENT = 0.0
 SHARE_MULTIPLIER = 16_384
 PPLNS_WINDOW_SECS = 2 * 3600
 # How long a miner stays listed in the table after their last share.
@@ -398,7 +399,9 @@ def work_for_target(t):
 # RandomX verifier (persistent helper process)
 # ---------------------------------------------------------------------------
 
-class Verifier:
+class _VerifyWorker:
+    """One xsl-verify subprocess; a single caller at a time (self.lock)."""
+
     def __init__(self, path):
         self.path = path
         self.proc = None
@@ -460,6 +463,36 @@ class Verifier:
             if not out.get("ok"):
                 raise RuntimeError(out.get("error") or "verify failed")
             return out
+
+
+class Verifier:
+    """Pool of independent xsl-verify subprocesses.
+
+    XSL_VERIFY_WORKERS (default 1) sets how many verifications may run at
+    the same time.  Each worker owns one long-lived subprocess and one lock;
+    callers take a free worker from self._free and only block when every
+    worker is busy.  The old single-process class serialised everything on
+    one global lock, which capped the gateway at ~4-5 verifications/s.
+    """
+
+    def __init__(self, path, workers=None):
+        if workers is None:
+            try:
+                workers = int(os.environ.get("XSL_VERIFY_WORKERS", "1") or "1")
+            except Exception:
+                workers = 1
+        self.path = path
+        self.workers = max(1, workers)
+        self._free = queue.Queue()
+        for _ in range(self.workers):
+            self._free.put(_VerifyWorker(path))
+
+    def verify(self, block_hex, seed_hex, height=None):
+        w = self._free.get()
+        try:
+            return w.verify(block_hex, seed_hex, height)
+        finally:
+            self._free.put(w)
 
 
 VERIFIER = Verifier(VERIFY)
@@ -1733,6 +1766,8 @@ NET_HASH_WINDOW = 15  # mean solve time of the last N blocks (explorer basis)
 NET_LOCK = threading.Lock()
 BLOCK_STATUS_CACHE = {"ts": 0.0, "key": None, "headers": {}}
 BLOCK_STATUS_LOCK = threading.Lock()
+HEADER_RANGE_MAX = 2000        # node caps one get_headers reply here (scruple chain.rs MAX_HEADERS_RANGE)
+HEADER_STATUS_MAX_CHUNKS = 8   # at most 8 pages (16,000 heights) per stats refresh
 HISTORY_INTERVAL_SECS = 60
 HISTORY_KEEP_SECS = 7 * 86400
 
@@ -1748,22 +1783,11 @@ def network_stats():
         bits = int(tpl.get("target_bits_u32") or 0)
         target = bits_to_target(bits) if bits else 0
         work = (1 << 256) / target if target else 0.0
+        # pools.scruple.money basis: expected work of the current difficulty
+        # divided by the 5-minute target block time. (An earlier build divided
+        # by the realized mean solve time of the last 15 blocks; that tracked
+        # short lucky streaks and swung 8-27 MH/s hour to hour.)
         hashrate_hs = work / 300.0 if work else 0.0
-        # Official explorer basis: current expected work / realized mean solve
-        # time of the last NET_HASH_WINDOW blocks (not the fixed 300 s target).
-        try:
-            hres = node_rpc("get_headers", {"count": NET_HASH_WINDOW + 1})
-            hlist = hres.get("headers") or []
-            ts = [int(h.get("timestamp") or 0) for h in hlist]
-            ts = [t for t in ts if t > 0]
-            if len(ts) >= 2 and work:
-                dts = [b - a for a, b in zip(ts[-NET_HASH_WINDOW - 1:], ts[-NET_HASH_WINDOW:]) if b > a]
-                if dts:
-                    avg_dt = sum(dts) / len(dts)
-                    if avg_dt > 0:
-                        hashrate_hs = work / avg_dt
-        except Exception as e:
-            log.warning("network hashrate headers unavailable: %s", e)
         data = {
             "ts": now,
             "height": info.get("height") or tpl.get("height"),
@@ -1866,6 +1890,37 @@ def history_json(hours=24):
     return {"ok": True, "hours": hours, "points": rows}
 
 
+def get_headers_paged(lo, hi, max_chunks):
+    """Header hashes for heights [lo, hi], newest page first.
+
+    The node caps a single get_headers reply at MAX_HEADERS_RANGE (2000), so a
+    request for a wider span silently stops before the newest heights and they
+    render as "unverified". Page through the range instead, newest chunk first,
+    so the latest blocks always resolve even if max_chunks is reached.
+    """
+    out = {}
+    end = int(hi)
+    lo = max(0, int(lo))
+    chunks = 0
+    while end >= lo and chunks < max_chunks:
+        start = max(lo, end - (HEADER_RANGE_MAX - 1))
+        res = node_rpc("get_headers", {"from_height": start, "count": end - start + 1})
+        headers = res.get("headers") or []
+        chunks += 1
+        if not headers:
+            break
+        chunk_min = None
+        for i, header in enumerate(headers):
+            h = int(header.get("height", start + i))
+            out[h] = str(header.get("hash") or "").lower()
+            if chunk_min is None or h < chunk_min:
+                chunk_min = h
+        if chunk_min is None or chunk_min > end:
+            break
+        end = chunk_min - 1
+    return out
+
+
 def mark_block_status(blocks):
     """Annotate blocks as canonical/orphan/unknown using the node's header chain."""
     if not blocks:
@@ -1885,16 +1940,13 @@ def mark_block_status(blocks):
         else:
             by_height = None
     if by_height is None:
-        by_height = {}
         lo, hi = min(heights), max(heights)
         try:
-            res = node_rpc("get_headers", {"from_height": lo, "count": hi - lo + 1})
-            for i, header in enumerate(res.get("headers") or []):
-                h = header.get("height", lo + i)
-                by_height[int(h)] = str(header.get("hash") or "").lower()
+            by_height = get_headers_paged(lo, hi, HEADER_STATUS_MAX_CHUNKS)
             with BLOCK_STATUS_LOCK:
                 BLOCK_STATUS_CACHE.update({"ts": now, "key": key, "headers": dict(by_height)})
         except Exception as e:
+            by_height = {}
             log.warning("block status: header lookup failed: %s", e)
     for b in blocks:
         height = int(b["height"])
@@ -2112,7 +2164,7 @@ th{{color:#8b949e;font-weight:500}} h2{{font-size:16px;margin:22px 0 10px}}
 code{{background:#21262d;padding:2px 6px;border-radius:5px;font-size:12px}}
 </style></head><body data-project="xsl"><div class="wrap">
 <h1>Scruple (XSL) PPLNS Pool</h1>
-<div class="sub">1% fee · share diff 1/{st['share_multiplier']} · PPLNS {st['pplns_window_hours']}h · payouts every {st['payout_interval_hours']}h · min {st['min_payout_xsl']:.8f} XSL</div>
+<div class="sub">0% fee · share diff 1/{st['share_multiplier']} · PPLNS {st['pplns_window_hours']}h · payouts every {st['payout_interval_hours']}h · min {st['min_payout_xsl']:.8f} XSL</div>
 <div class="grid">
 <div class="card"><div class="k">Pool hashrate (10m)</div><div class="v">{fmt_hs(st['hashrate_hs'])}</div></div>
 <div class="card"><div class="k">Miners online (5m)</div><div class="v">{st['miners_online_5m']}</div></div>
@@ -2121,7 +2173,7 @@ code{{background:#21262d;padding:2px 6px;border-radius:5px;font-size:12px}}
 <div class="card"><div class="k">Shares (24h)</div><div class="v">{st.get('shares_24h', st['shares_total'])}</div></div>
 </div>
 <div class="card"><div class="k">Pool address</div><div style="margin-top:6px"><code>{html.escape(st['address'])}</code></div>
-<div class="k" style="margin-top:10px">Miner download (official v0.0.7: Linux x86_64 / Windows x86_64)</div>
+<div class="k" style="margin-top:10px">Miner download (official v0.1.1: Linux x86_64 / Windows x86_64)</div>
 <div style="margin-top:4px"><a href="miner" style="color:#58a6ff">scruple-pool-miner-linux-x86_64.tar.gz</a> · <a href="miner-windows" style="color:#58a6ff">scruple-pool-miner-windows-x86_64.zip</a></div>
 <div class="k" style="margin-top:10px">Miner command (use a fixed `--to` address, not `--wallet`)</div>
 <div style="margin-top:4px"><code>./scruple mine --network mainnet --pool wss://pool.argonpool.com/ws --worker myrig --to &lt;YOUR_XSL_ADDRESS&gt; --threads N --full-mem</code></div></div>

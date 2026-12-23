@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.0.7 client, live hashrate, address lookup, 1% fee and hourly payouts.">
+    <meta name="description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.1.1 client, live hashrate, address lookup, limited-time 0% fee and hourly payouts.">
     <link rel="canonical" href="https://argonpool.com/xsl/en/pool.html">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Argonpool">
     <meta property="og:title" content="XSL Pool · Scruple · Argonpool">
-    <meta property="og:description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.0.7 client, live hashrate, address lookup, 1% fee and hourly payouts.">
+    <meta property="og:description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.1.1 client, live hashrate, address lookup, limited-time 0% fee and hourly payouts.">
     <meta property="og:url" content="https://argonpool.com/xsl/en/pool.html">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="XSL Pool · Scruple · Argonpool">
-    <meta name="twitter:description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.0.7 client, live hashrate, address lookup, 1% fee and hourly payouts.">
+    <meta name="twitter:description" content="Argonpool Scruple (XSL) PPLNS pool: official v0.1.1 client, live hashrate, address lookup, limited-time 0% fee and hourly payouts.">
 <title>XSL Pool · Scruple · argonpool.com</title>
 <link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
@@ -362,6 +362,11 @@
   .tile.hero{display:block}
   .tiles .tile,.tiles .tile .k,.tiles .tile .v,.tiles .tile .note{text-align:center}
   @media(max-width:980px){.xsl-mark{width:32px;height:36px;font-size:17px}}
+  /* promo strip */
+  .promo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px;padding:9px 12px;border:1px solid rgba(125,251,161,.32);border-radius:8px;background:linear-gradient(90deg,rgba(125,251,161,.09),rgba(125,251,161,.015));font-size:12px;color:var(--mid)}
+  .promo b{color:var(--g);font-weight:600}
+  .promo-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--g);color:#08130b;font-size:11px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+  .promo-link{margin-left:auto;color:var(--g);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -388,6 +393,11 @@
 </div>
 
 <div class="wrap">
+  <div class="promo fade">
+    <span class="promo-tag">LIMITED PROMO</span>
+    <span><b>0% pool fee</b> · 100% of PPLNS rewards go to miners · end date to be announced</span>
+  </div>
+
   <section class="hero fade">
     <div class="hero-main">
       <div class="mark">
@@ -397,20 +407,20 @@
           <div class="sub">argonpool.com · XSL pool</div>
         </div>
       </div>
-      <h1>XSL pool, <em>PPLNS 1%</em>.</h1>
-      <p class="lede">Connect and mine without running a node. The pool validates shares against its own XSL full node, charges 1%, and pays out automatically every hour.</p>
+      <h1>XSL pool, <em>PPLNS 0%</em>.</h1>
+      <p class="lede">Connect and mine without running a node. The pool validates shares against its own XSL full node, charges a limited-time 0% fee and pays out automatically every hour.</p>
       <div class="term">
         <div class="term-bar">
           <span class="dots"><i></i><i></i><i></i></span>
           <span>xsl ~ ❯ pool.argonpool.com</span>
-          <span class="hint">PPLNS · 1%</span>
+          <span class="hint">PPLNS · 0%</span>
         </div>
         <div class="term-out">
           <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
           <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · hourly payouts</div>
         </div>
       </div>
-      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Download official v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Download official v0.1.1</a>
       <div class="fill-guide">
         <div class="fg-h">How to configure the desktop wallet <span>Mining Pool → Pool Miner Control → ADD POOL PROFILE — fill the four fields like this</span></div>
         <div class="fg-grid fg-cfg">
@@ -442,7 +452,7 @@
       <div class="label">CONNECT</div>
       <h2>How to connect</h2>
       <ol>
-        <li>Download official Scruple v0.0.7 (it ships <code>scruple-pool-v1</code>). Existing users who already installed the old build can keep their current command.</li>
+        <li>Download official Scruple v0.1.1 (it ships <code>scruple-pool-v1</code>). Existing users who already installed the old build can keep their current command.</li>
         <li>Use your own XSL address as a fixed <code>--to</code>; do not use <code>--wallet</code>.</li>
         <li>Use <code>--worker</code> to name each machine, e.g. <code>rig-3060</code>, <code>5800H</code>; keep names unique so the address page can show each device separately.</li>
         <li>Use <code>--pool</code> to connect here; set threads to physical cores and allow at least 3 GB free RAM for <code>--full-mem</code> (dataset ~2.1 GB).</li>
@@ -455,14 +465,14 @@
         </div>
       </div>
       <p class="dl-note">Mining works without <code>--worker</code>, but the address page won't show a machine name. Legacy clients don't support it and are grouped by address.</p>
-      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Download official v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Download official v0.1.1</a>
       <div class="dl-meta">
-        <span>Official v0.0.7 · Linux / Windows / macOS</span>
+        <span>Official v0.1.1 · Linux / Windows / macOS</span>
         <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">Official source on GitHub ↗</a>
         <a href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">Official releases ↗</a>
         <a href="https://explorer.scruple.money/analytics" target="_blank" rel="noopener">Official explorer · Pool #1 ↗</a>
       </div>
-      <p class="dl-note">Official v0.0.7 natively supports pool mining: run <code>scruple mine --pool wss://pool.argonpool.com/ws ...</code>. Existing users can keep their old command.</p>
+      <p class="dl-note">Official v0.1.1 natively supports pool mining: run <code>scruple mine --pool wss://pool.argonpool.com/ws ...</code>. Existing users can keep their old command.</p>
     </div>
 
     <div class="card">
@@ -471,7 +481,7 @@
       <div class="tbl">
         <table><tbody>
           <tr><td>Payout scheme</td><td class="mono">PPLNS · 2h window</td></tr>
-          <tr><td>Fee</td><td class="mono">1%</td></tr>
+          <tr><td>Fee</td><td class="mono">0% <span style="color:var(--g);font-size:11px">limited promo</span></td></tr>
           <tr><td>Share difficulty</td><td class="mono">Auto (network ÷ 256)</td></tr>
           <tr><td>Payout frequency</td><td class="mono">Hourly</td></tr>
           <tr><td>Minimum payout</td><td class="mono">0.01 XSL</td></tr>
@@ -486,7 +496,7 @@
   <div class="card chart-card">
     <div class="label">HASHRATE</div>
     <h2>Hashrate <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">Last 24h · measured (UTC)</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
-    <p class="hint">Network from the full node; network hashrate = current difficulty ÷ mean solve time of the last 15 blocks (same basis as the official explorer); pool <b id="x-chart-pool-now">–</b> (5m), the pool line is a 10-minute window.</p>
+    <p class="hint">Network from the full node; network hashrate = expected work of the current difficulty ÷ 300 s (5-minute target block time, same basis as pools.scruple.money); pool <b id="x-chart-pool-now">–</b> (5m), the pool line is a 10-minute window.</p>
     <div class="chart" id="x-chart" data-series="both">
       <div class="tip" id="x-tip"><b id="x-tip-v"></b><span id="x-tip-t"></span></div>
     </div>

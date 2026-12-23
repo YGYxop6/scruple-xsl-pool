@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.0.7 客户端接入，实时算力、地址查询、1% 手续费、每小时付款。">
+    <meta name="description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.1.1 客户端接入，实时算力、地址查询、限时 0% 手续费活动、每小时付款。">
     <link rel="canonical" href="https://argonpool.com/xsl/pool.html">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Argonpool">
     <meta property="og:title" content="XSL 矿池 · Scruple · Argonpool">
-    <meta property="og:description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.0.7 客户端接入，实时算力、地址查询、1% 手续费、每小时付款。">
+    <meta property="og:description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.1.1 客户端接入，实时算力、地址查询、限时 0% 手续费活动、每小时付款。">
     <meta property="og:url" content="https://argonpool.com/xsl/pool.html">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="XSL 矿池 · Scruple · Argonpool">
-    <meta name="twitter:description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.0.7 客户端接入，实时算力、地址查询、1% 手续费、每小时付款。">
+    <meta name="twitter:description" content="Scruple（XSL）PPLNS 矿池 Argonpool：官方 v0.1.1 客户端接入，实时算力、地址查询、限时 0% 手续费活动、每小时付款。">
 <title>XSL 矿池 · Scruple · argonpool.com</title>
 <link rel="icon" href="/favicon.ico?v=20261210" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261210">
@@ -362,6 +362,11 @@
   .tile.hero{display:block}
   .tiles .tile,.tiles .tile .k,.tiles .tile .v,.tiles .tile .note{text-align:center}
   @media(max-width:980px){.xsl-mark{width:32px;height:36px;font-size:17px}}
+  /* promo strip */
+  .promo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px;padding:9px 12px;border:1px solid rgba(125,251,161,.32);border-radius:8px;background:linear-gradient(90deg,rgba(125,251,161,.09),rgba(125,251,161,.015));font-size:12px;color:var(--mid)}
+  .promo b{color:var(--g);font-weight:600}
+  .promo-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--g);color:#08130b;font-size:11px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+  .promo-link{margin-left:auto;color:var(--g);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -388,6 +393,11 @@
 </div>
 
 <div class="wrap">
+  <div class="promo fade">
+    <span class="promo-tag">限时活动</span>
+    <span><b>矿池手续费 0%</b> · PPLNS 收益 100% 归矿工 · 结束时间另行公告</span>
+  </div>
+
   <section class="hero fade">
     <div class="hero-main">
       <div class="mark">
@@ -397,20 +407,20 @@
           <div class="sub">argonpool.com · XSL 矿池</div>
         </div>
       </div>
-      <h1>XSL 矿池，<em>PPLNS 1%</em>。</h1>
-      <p class="lede">连上就能挖，不用自己同步节点。池子用自建 XSL 全节点验证份额，1% 手续费，每 1 小时自动付款。</p>
+      <h1>XSL 矿池，<em>PPLNS 0%</em>。</h1>
+      <p class="lede">连上就能挖，不用自己同步节点。池子用自建 XSL 全节点验证份额，0% 手续费（限时活动），每 1 小时自动付款。</p>
       <div class="term">
         <div class="term-bar">
           <span class="dots"><i></i><i></i><i></i></span>
           <span>xsl ~ ❯ pool.argonpool.com</span>
-          <span class="hint">PPLNS · 1%</span>
+          <span class="hint">PPLNS · 0%</span>
         </div>
         <div class="term-out">
           <div class="ln"><span class="ok">$</span> ./scruple mine --pool wss://pool.argonpool.com/ws --to &lt;YOUR_XSL_ADDRESS&gt; --worker &lt;WORKER_NAME&gt; --threads 8 --full-mem</div>
           <div class="ln dim">[pool-miner] connected · scruple-pool-v1 · share diff auto · 每小时付款</div>
         </div>
       </div>
-      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">下载官方 v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">下载官方 v0.1.1</a>
       <div class="fill-guide">
         <div class="fg-h">怎么配置桌面钱包 <span>Mining Pool → Pool Miner Control → ADD POOL PROFILE，四项这样填</span></div>
         <div class="fg-grid fg-cfg">
@@ -442,7 +452,7 @@
       <div class="label">CONNECT</div>
       <h2>怎么连接</h2>
       <ol>
-        <li>下载官方 Scruple v0.0.7（已内置 <code>scruple-pool-v1</code>）。</li>
+        <li>下载官方 Scruple v0.1.1（已内置 <code>scruple-pool-v1</code>）。</li>
         <li>用自己的 XSL 地址作为固定 <code>--to</code>，不要用 <code>--wallet</code>。</li>
         <li>用 <code>--worker</code> 给每台机器起名，例如 <code>rig-3060</code>、<code>5800H</code>；不同机器用不同名字，地址详情页会按这个名字分开显示设备。</li>
         <li>用 <code>--pool</code> 连本池；线程按物理核心，至少 3 GB 空闲内存用于 <code>--full-mem</code>（数据集约 2.1 GB）。</li>
@@ -455,14 +465,14 @@
         </div>
       </div>
       <p class="dl-note">不填 <code>--worker</code> 也能正常挖，只是地址详情里不显示机器名；旧版客户端没有这个字段，会按地址汇总。</p>
-      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">下载官方 v0.0.7</a>
+      <a class="btn" href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">下载官方 v0.1.1</a>
       <div class="dl-meta">
-        <span>官方 v0.0.7 · Linux / Windows / macOS</span>
+        <span>官方 v0.1.1 · Linux / Windows / macOS</span>
         <a href="https://github.com/scruple-money/scruple" target="_blank" rel="noopener">官方源码 GitHub ↗</a>
         <a href="https://github.com/scruple-money/scruple/releases/latest" target="_blank" rel="noopener">官方 Release ↗</a>
         <a href="https://explorer.scruple.money/analytics" target="_blank" rel="noopener">官方 explorer · Pool #1 ↗</a>
       </div>
-      <p class="dl-note">官方 v0.0.7 起原生支持池挖矿：直接运行 <code>scruple mine --pool wss://pool.argonpool.com/ws ...</code>。已安装旧版的用户继续用原命令即可。</p>
+      <p class="dl-note">官方 v0.1.1 起原生支持池挖矿：直接运行 <code>scruple mine --pool wss://pool.argonpool.com/ws ...</code>。已安装旧版的用户继续用原命令即可。</p>
     </div>
 
     <div class="card">
@@ -471,7 +481,7 @@
       <div class="tbl">
         <table><tbody>
           <tr><td>分配方式</td><td class="mono">PPLNS · 2 小时窗口</td></tr>
-          <tr><td>手续费</td><td class="mono">1%</td></tr>
+          <tr><td>手续费</td><td class="mono">0% <span style="color:var(--g);font-size:11px">限时活动</span></td></tr>
           <tr><td>份额难度</td><td class="mono">自动（网络难度 ÷ 256）</td></tr>
           <tr><td>付款频率</td><td class="mono">每 1 小时</td></tr>
           <tr><td>最低付款</td><td class="mono">0.01 XSL</td></tr>
@@ -486,7 +496,7 @@
   <div class="card chart-card">
     <div class="label">HASHRATE</div>
     <h2>算力 <b id="x-chart-net-now">–</b> <span class="right" id="x-chart-note">近 24 小时 · 实测（UTC）</span><span class="stamp" id="x-chart-stamp">LIVE</span></h2>
-    <p class="hint">全网来自全节点，全网算力 = 当前难度 ÷ 最近 15 块平均出块时间（与官方 explorer 同口径）；池子 <b id="x-chart-pool-now">–</b>（5 分钟），曲线中的池子为 10 分钟窗口。</p>
+    <p class="hint">全网来自全节点，全网算力 = 当前难度对应的期望工作量 ÷ 300 s（5 分钟目标出块，与 pools.scruple.money 同口径）；池子 <b id="x-chart-pool-now">–</b>（5 分钟），曲线中的池子为 10 分钟窗口。</p>
     <div class="chart" id="x-chart" data-series="both">
       <div class="tip" id="x-tip"><b id="x-tip-v"></b><span id="x-tip-t"></span></div>
     </div>

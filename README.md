@@ -1,6 +1,6 @@
 # Argonpool XSL pool
 
-Self-hosted **Scruple (XSL)** PPLNS mining pool, pool-patched miner builds for Linux and Windows, and the XSL pool frontend.
+Self-hosted **Scruple (XSL)** PPLNS mining pool, packaged official miner downloads for Linux and Windows, and the XSL pool frontend.
 
 > This is unofficial community software. It is not affiliated with or endorsed by the Scruple project.
 > Scruple itself is open source under the MIT license: https://github.com/scruple-money/scruple
@@ -23,23 +23,23 @@ chmod +x scruple start-pool-miner.sh
 
 **Windows** — download <https://argonpool.com/xsl/miner-windows>, unzip, put your address into `start-pool-miner.bat`, run it.
 
-Prebuilt binaries are also attached to [Releases](https://github.com/YGYxop6/scruple-xsl-pool/releases). Pool endpoint: `pool.argonpool.com:80` (TLS). Always pass `--to <address>`, never `--wallet`.
+Prebuilt binaries are also attached to [Releases](https://github.com/YGYxop6/scruple-xsl-pool/releases). Pool endpoint: `wss://pool.argonpool.com/ws` (legacy TLS RPC `https://pool.argonpool.com:80` is still accepted). Always pass `--to <address>`, never `--wallet`.
 
 ## What is in this repo
 
 | Path | What it is |
 |---|---|
 | `pool/` | Single-file Python pool server (`pool.py`), SQLite accounting, PPLNS, payout runs + confirmation, hashrate history API |
-| `miner/` | Patches and build scripts for the pool-aware Scruple miner (Linux + Windows) |
+| `miner/` | Miner package READMEs (official Scruple v0.1.1 builds) and legacy patch/build scripts |
 | `site/` | Static XSL pool frontend (Chinese/English, live charts, address lookup) |
 | `docs/` | Architecture, deployment and API notes |
 
 ## Pool features
 
-- 1% fee by default, PPLNS with a 6-hour window
-- Share target is network difficulty x256, so CPU miners submit shares regularly
-- Pool validates every share with the RandomX verifier (`xsl-verify`)
-- Finds real blocks against the pool's own Scruple full node and credits 99% to PPLNS
+- 0% fee promo (`FEE_PERCENT` in `pool.py`; set `1.0` for the 1% fee default), PPLNS with a 2-hour window
+- Share target is network difficulty x16,384 (`SHARE_MULTIPLIER`), so CPU miners submit shares regularly
+- Pool validates every share with the RandomX verifier (`xsl-verify`; `XSL_VERIFY_WORKERS` concurrent processes)
+- Finds real blocks against the pool's own Scruple full node and credits the distributable reward (100% at 0% fee) to PPLNS
 - Hourly payout check, minimum 0.01 XSL
 - Per-credit 24-block coinbase maturity (~2 hours). The payout thread only pays credits whose `mature_height` is reached; immature credits wait for a later hourly check, and older matured credits are not blocked by newer immature ones
 - SQLite accounting, no external database; the next payout time is persisted and a restart does not trigger an immediate payout
@@ -56,23 +56,24 @@ Prebuilt binaries are also attached to [Releases](https://github.com/YGYxop6/scr
 ```bash
 chmod +x scruple
 ./scruple mine --network mainnet \
-  --rpc https://pool.example.com \
+  --pool wss://pool.example.com/ws \
+  --worker myrig \
   --to <YOUR_XSL_ADDRESS> \
   --threads 8 --full-mem --continuous
 ```
 
+`--pool` needs no `--data-dir` or cookie file; the miner reconnects automatically.
+
 ### Windows x86_64
 
-Use the packaged Windows ZIP from the site (or build it with `miner/build-windows.sh`).
-Keep `scruple.exe`, both DLLs and `data\.cookie` in the same folder, then:
+Use the packaged Windows ZIP from the site (official Scruple v0.1.1 MSVC build: a single `scruple.exe`, no DLLs or data folder needed):
 
 ```powershell
-.\scruple.exe mine --network mainnet --data-dir data --rpc https://pool.example.com --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
+.\scruple.exe mine --network mainnet --pool wss://pool.example.com/ws --worker myrig --to <YOUR_XSL_ADDRESS> --threads 8 --full-mem --continuous
 ```
 
-`data/.cookie` is a dummy file; the public pool ignores it, but the miner requires it.
-`--threads` should be your physical core count. `--full-mem` needs about 2 GB of RAM.
-Never use `--wallet` for pool mining; use a fixed `--to`.
+`--threads` defaults to all logical CPUs (physical cores on laptops). `--full-mem` needs about 2 GB of RAM.
+`--idle` (v0.1.0+) mines only with spare CPU. Never use `--wallet` for pool mining; use a fixed `--to`.
 
 ## Pool operator quick start
 
